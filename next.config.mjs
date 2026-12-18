@@ -41,6 +41,7 @@ const nextConfig = {
 
   env: {
     NEXT_PUBLIC_VERCEL_GIT_COMMIT_SHA: process.env.VERCEL_GIT_COMMIT_SHA,
+    NEXT_PUBLIC_VERCEL_ENV: process.env.VERCEL_ENV,
     TAMAGUI_TARGET: "web",
   },
   images: {
@@ -60,6 +61,13 @@ const nextConfig = {
       },
     ],
   },
+  // Bubble (Soda Labs) proxy sends no CORS headers: forward it from our own origin.
+  rewrites: async () => [
+    {
+      source: "/bubble-celo/:path*",
+      destination: `${(process.env.BUBBLE_CELO_PROXY_URL || "https://proxy.bubble.sodalabs.xyz").replace(/\/+$/, "")}/:path*`,
+    },
+  ],
   redirects: async () => [
     {
       source: "/terms-of-use",

@@ -25,7 +25,16 @@ const combineTxs = (a: Tx[], b: Tx[]) => {
   const filteredA = a.filter(
     (tx) => !b.some((bTx) => bTx.hash.toLowerCase() === tx.hash.toLowerCase()),
   )
-  const combined = filteredA.concat(b)
+  // Indexers don't know a transfer was private; keep our local flag when they replace it.
+  const privateHashes = new Set(
+    a.filter((tx) => tx.isPrivate).map((tx) => tx.hash.toLowerCase()),
+  )
+  const merged = b.map((tx) =>
+    privateHashes.has(tx.hash.toLowerCase()) && !tx.isPrivate
+      ? { ...tx, isPrivate: true }
+      : tx,
+  )
+  const combined = filteredA.concat(merged)
   return combined.sort((tx1, tx2) => tx2.timestamp - tx1.timestamp)
 }
 

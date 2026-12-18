@@ -125,9 +125,12 @@ export const getPrivateKeySession = async (
   authProvider: string,
   userName?: string,
   profileImage?: string,
+  options: { evmPrivateKey?: string } = {},
 ): Promise<ISignerSession> => {
-  const evmPrivateKey = getPrivateKey("EVM", masterSeed)
-  const evmWallet = new Wallet(evmPrivateKey.toString("hex"))
+  const { evmPrivateKey } = options
+  const evmWallet = new Wallet(
+    evmPrivateKey ?? getPrivateKey("EVM", masterSeed).toString("hex"),
+  )
   const btcPrivKey = getPrivateKey("BTC", masterSeed)
   const btcKeyPair = ECPair.fromPrivateKey(btcPrivKey, {
     network: networks.bitcoin,
@@ -210,6 +213,7 @@ export const getPrivateKeySession = async (
     profileImage,
     signer,
     masterSeed,
+    ...(evmPrivateKey ? { evmPrivateKey } : {}),
   }
 }
 

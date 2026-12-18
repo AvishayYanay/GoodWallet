@@ -6,6 +6,7 @@ import { useTokenBalances } from "@/hooks/useTokenBalances"
 import { useTranslation } from "@/translations"
 
 import { SendAmount } from "./components/SendAmount"
+import { SendPrivacyPanel } from "./components/SendPrivacyPanel"
 import { SendRecipient } from "./components/SendRecipient"
 import { SendReview } from "./components/SendReview"
 import styles from "./SendView.module.css"
@@ -25,6 +26,7 @@ export default function SendView() {
   return (
     <div className={styles.container}>
       <SendAmount />
+      <SendPrivacyPanel />
       <SendRecipient />
       <SendReview />
     </div>

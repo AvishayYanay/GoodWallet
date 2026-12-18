@@ -29,6 +29,26 @@ const da: TypedTranslations = {
   login: {
     signinText: "Log ind for at benytte din GoodWallet",
     failedNotification: "Log ind fejlede. Prøv igen",
+    localWallet: {
+      divider: "eller brug en lokal wallet",
+      importWallet: "Importer wallet (privat nøgle / seed)",
+      createWallet: "Opret ny wallet",
+      importTitle: "Importer wallet",
+      importDescription:
+        "Indsæt en GoodWallet privat nøgle (64 hex-tegn) eller en seed-sætning på 12/24 ord. Den bliver i denne browser og sendes aldrig nogen steder hen. Adresser bruger GoodWallets afledning, så en seed-sætning giver andre adresser end MetaMask.",
+      importPlaceholder: "Privat nøgle eller seed-sætning",
+      invalidSecret:
+        "Indtast en privat nøgle på 64 hex-tegn eller en gyldig seed-sætning på 12/24 ord",
+      derivedAddress: "Din EVM-adresse",
+      continue: "Fortsæt",
+      back: "Tilbage",
+      createTitle: "Din nye wallet",
+      createWarning:
+        "Denne hemmelighed er den eneste måde at gendanne din wallet på. Gem den et sikkert sted; alle med den kontrollerer dine midler.",
+      savedConfirmation: "Jeg har gemt min hemmelighed",
+      copy: "Kopier hemmelighed",
+      secretLabel: "Wallet-hemmelighed (privat nøgle)",
+    },
     google: "Fortsæt ved Google",
     facebook: "Fortsæt ved Facebook",
     pwdless: "Fortsæt via SMS-kode",
@@ -141,6 +161,56 @@ const da: TypedTranslations = {
     title: "Modtag",
     scan: "Scan kode for at modtage midler",
     error: "Der opstod en fejl under hentning af adressen.",
+  },
+  bubble: {
+    sendPrivately: "Send privat",
+    sendPrivatelyHint: "Skjuler beløbet on-chain via Bubble ERC-7984",
+    publicBalance: "Offentlig",
+    privateBalance: "Privat",
+    locked: "Låst",
+    unlock: "Lås privat saldo op",
+    unlockShort: "Lås privat op",
+    unlockFailed: "Kunne ikke låse din private saldo op",
+    shield: "Beskyt",
+    unshield: "Frigiv",
+    shieldTitle: (symbol) => `Beskyt ${symbol}`,
+    unshieldTitle: (symbol) => `Frigiv ${symbol}`,
+    shieldDescription:
+      "Flyt offentlige tokens til din private saldo. Det beskyttede beløb er synligt on-chain; private overførsler derfra er ikke.",
+    unshieldDescription:
+      "Flyt tokens fra din private saldo tilbage til din offentlige saldo.",
+    available: (amount) => `${amount} tilgængelig`,
+    max: "MAX",
+    cancel: "Annuller",
+    success: (action, amount) => `${action}: ${amount}`,
+    failure: (action) => `${action} mislykkedes`,
+    unshieldPending:
+      "Frigivelse sendt. Bubble frigiver stadig dine tokens; din saldo opdateres snart.",
+    privacyMode: "Privatliv",
+    privacyModeValue: "Bubble ERC-7984 (krypteret beløb)",
+    amountEncrypted:
+      "Beløbet er krypteret on-chain. Kun du og modtageren kan dekryptere det.",
+    autoShieldStep: (amount) => `Trin 1: Automatisk beskyttelse af ${amount}`,
+    autoShieldApproval: "inkluderer en engangsgodkendelse af token",
+    transferStep: (step) => `Trin ${step}: Fortrolig overførsel`,
+    insufficientBalance: "Beløbet overstiger din offentlige + private saldo",
+    privateBalances: "Private saldi",
+    poweredBy: "Bubble af Soda Labs",
+    privateSuffix: "privat",
+    shieldUnshield: "Beskyt / Frigiv",
+    pendingClaims: (count) =>
+      count === 1
+        ? "1 frigivelse venter på at blive hentet"
+        : `${count} frigivelser venter på at blive hentet`,
+    claim: "Hent",
+    claimSuccess: (symbol) => `Dine ${symbol} er hentet`,
+    claimNotReady:
+      "Kan ikke hentes endnu. Bubble frigiver den muligvis stadig; prøv igen om lidt.",
+    unshieldParked:
+      "Frigivelsen er parkeret af Bubble. Hent den fra Beskyt / Frigiv-panelet.",
+    privateOnlyNotice:
+      "Din offentlige saldo er tom, så denne afsendelse bruger din private saldo.",
+    stepsTitle: "Trin",
   },
   send: {
     amount: "Beløb",

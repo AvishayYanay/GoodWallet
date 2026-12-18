@@ -1,0 +1,697 @@
+/**
+ * Bubble ERC-7984 client bound to a GoodWallet EVM signer.
+ *
+ * - Onboarding signs with `signer.signMessage` (ethers v6, raw bytes => EIP-191 personal_sign, same as soda-sdk).
+ * - Every write goes through GoodWallet's own `sendTx` (local signing + broadcast + nonce handling).
+ * - Reads use GoodWallet's viem public client for the chain (forno.celo.org unless NEXT_PUBLIC_CELO_RPC_URL is set).
+ *
+ * No React dependency.
+ */
+import {
+  type Address,
+  concatBytes,
+  encodeFunctionData,
+  getAddress,
+  type Hash,
+  type Hex,
+  hexToBytes,
+  isAddress,
+  type PublicClient,
+  parseEventLogs,
+  type TransactionReceipt,
+} from "viem"
+
+import { getViemClient } from "@/chain/provider/EVM/viemClients"
+import { estimateGasLimit, estimateTypeAndFees, sendTx } from "@/ethers-utils"
+import type { EVMSigner } from "@/login/types"
+
+import { CONFIDENTIAL_TOKEN_ABI, ERC20_ABI } from "./abi"
+import {
+  type BubbleNetwork,
+  type BubbleToken,
+  CELO_BUBBLE,
+  getBubbleNetwork,
+  toConfidentialUnits,
+  toUnderlyingUnits,
+} from "./config"
+import {
+  buildConfidentialAmountInput,
+  decryptOutput,
+  generateOnboardingKeyPair,
+  hexToKeyBytes,
+  keyBytesToHex,
+  reconstructUserKey,
+} from "./crypto"
+import { createSessionKeyStore, type UserKeyStore } from "./keyStore"
+import { type BubbleProxyClient, createBubbleProxyClient } from "./proxy"
+
+/**
+ * Gas limits used when `eth_estimateGas` cannot simulate the call: `wrap` before the approval is mined,
+ * `confidentialTransfer` before the shield is mined (or with MPC bookkeeping the node cannot simulate).
+ */
+export const FALLBACK_GAS = {
+  approve: 100_000n,
+  wrap: 1_000_000n,
+  confidentialTransfer: 1_500_000n,
+  unwrap: 300_000n,
+  claimUnwrapped: 250_000n,
+} as const
+
+/** 20% headroom over estimates; confidential calls vary with MPC bookkeeping. */
+const withHeadroom = (gas: bigint) => (gas * 12n) / 10n
+
+/** The MPC network sends each unwrap callback once; it can take a couple of minutes. */
+const UNWRAP_SETTLEMENT_TIMEOUT_MS = 180_000
+const UNWRAP_POLL_INTERVAL_MS = 4_000
+const RECEIPT_TIMEOUT_MS = 180_000
+const ZERO_HANDLE = 0n
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+export type StepReporter = (step: string) => void
+
+export type BubbleBalances = {
+  /** Public ERC-20 balance, in underlying units. */
+  publicBalance: bigint
+  /** Decrypted private balance in underlying units; `null` until the account is onboarded. */
+  privateBalance: bigint | null
+}
+
+export type PrivateSendStepKind = "approve" | "wrap" | "confidentialTransfer"
+
+export type PrivateSendPlan = {
+  token: BubbleToken
+  /** Amount to send, in underlying units. */
+  amount: bigint
+  publicBalance: bigint
+  privateBalance: bigint | null
+  /** Public tokens that must be shielded first (0 when the private balance covers the amount). */
+  deficit: bigint
+  needsApproval: boolean
+  /** `amount > publicBalance + privateBalance`: the transfer would silently move zero. */
+  insufficient: boolean
+  steps: { kind: PrivateSendStepKind; gas: bigint }[]
+  totalGas: bigint
+}
+
+export type UnshieldResult = {
+  hash: Hash
+  /**
+   * `success` paid the underlying; `claimed` was parked and then claimed; `failed` paid nothing (the private
+   * balance did not cover it); `parked` awaits a claim; `timeout` did not settle in time.
+   */
+  status: "success" | "claimed" | "failed" | "parked" | "timeout"
+  paidAmount: bigint | null
+  claimHash?: Hash
+  /** Set whenever the unwrap was requested on chain; needed to claim a `parked` (or late `timeout`) payout. */
+  unwrapRequestId?: Hex
+}
+
+export type SodaClientOptions = {
+  signer: EVMSigner
+  network?: BubbleNetwork
+  proxy?: BubbleProxyClient
+  keyStore?: UserKeyStore
+}
+
+const isSameAddress = (a: string, b: string) =>
+  a.toLowerCase() === b.toLowerCase()
+
+export class SodaClient {
+  readonly account: Address
+  readonly network: BubbleNetwork
+  readonly #signer: EVMSigner
+  readonly #proxy: BubbleProxyClient
+  readonly #keyStore: UserKeyStore
+
+  constructor({ signer, network, proxy, keyStore }: SodaClientOptions) {
+    this.network = network ?? CELO_BUBBLE
+    this.account = getAddress(signer.address)
+    this.#signer = signer
+    this.#proxy = proxy ?? createBubbleProxyClient(this.network.proxyUrl)
+    this.#keyStore =
+      keyStore ?? createSessionKeyStore(this.network.keyEnvironment)
+  }
+
+  get publicClient(): PublicClient {
+    return getViemClient(this.network.chainId)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Onboarding
+  // ---------------------------------------------------------------------------
+
+  isOnboarded(): boolean {
+    return this.#keyStore.get(this.network.chainId, this.account) !== null
+  }
+
+  /**
+   * Gets the account's AES user key from the Bubble proxy: the wallet signs a fresh RSA public key together with the
+   * address (one personal_sign), the proxy returns the key as two RSA-encrypted shares, combined locally. The same
+   * account always gets the same key from the same proxy, so this is idempotent.
+   */
+  async ensureOnboarded(onStep?: StepReporter): Promise<void> {
+    if (this.isOnboarded()) return
+    onStep?.("Preparing a one-time key")
+    const { publicKeySpki, privateKey } = await generateOnboardingKeyPair()
+    const message = concatBytes([publicKeySpki, hexToBytes(this.account)])
+
+    onStep?.("Signing the Bubble onboarding message")
+    const signature = await this.#signer.signMessage(message)
+
+    onStep?.("Requesting your private key from Bubble")
+    const shares = await this.#proxy.onboard({
+      rsaPublicKeySpki: publicKeySpki,
+      signature: hexToBytes(signature as Hex),
+      chainId: this.network.chainId,
+      address: this.account,
+    })
+    const aesKey = await reconstructUserKey(privateKey, shares)
+    this.#keyStore.set(
+      this.network.chainId,
+      this.account,
+      keyBytesToHex(aesKey),
+    )
+  }
+
+  forgetKey(): void {
+    this.#keyStore.remove(this.network.chainId, this.account)
+  }
+
+  #requireKey(): Uint8Array {
+    const keyHex = this.#keyStore.get(this.network.chainId, this.account)
+    if (!keyHex) throw new Error("Unlock your private balance first.")
+    return hexToKeyBytes(keyHex)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Reads
+  // ---------------------------------------------------------------------------
+
+  async decryptHandle(handle: bigint): Promise<bigint> {
+    if (handle === ZERO_HANDLE) return 0n
+    const key = this.#requireKey()
+    const output = await this.#proxy.encryptToUser({
+      handle,
+      chainId: this.network.chainId,
+      owner: this.account,
+    })
+    return decryptOutput(output, key)
+  }
+
+  async readPublicBalance(token: BubbleToken): Promise<bigint> {
+    return this.publicClient.readContract({
+      address: token.underlying,
+      abi: ERC20_ABI,
+      functionName: "balanceOf",
+      args: [this.account],
+    })
+  }
+
+  /** Decrypted private balance in underlying units, or `null` when not onboarded. */
+  async readPrivateBalance(token: BubbleToken): Promise<bigint | null> {
+    if (!this.isOnboarded()) return null
+    const handle = await this.publicClient.readContract({
+      address: token.confidential,
+      abi: CONFIDENTIAL_TOKEN_ABI,
+      functionName: "confidentialBalanceOf",
+      args: [this.account],
+    })
+    return toUnderlyingUnits(token, await this.decryptHandle(BigInt(handle)))
+  }
+
+  async readBalances(token: BubbleToken): Promise<BubbleBalances> {
+    const [publicBalance, privateBalance] = await Promise.all([
+      this.readPublicBalance(token),
+      this.readPrivateBalance(token),
+    ])
+    return { publicBalance, privateBalance }
+  }
+
+  async readAllowance(token: BubbleToken): Promise<bigint> {
+    return this.publicClient.readContract({
+      address: token.underlying,
+      abi: ERC20_ABI,
+      functionName: "allowance",
+      args: [this.account, token.confidential],
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Planning (gas + auto-shield)
+  // ---------------------------------------------------------------------------
+
+  async #estimate(to: Address, data: Hex): Promise<bigint | null> {
+    const gas = await estimateGasLimit(this.account, {
+      chainId: this.network.chainId,
+      to,
+      data,
+      value: 0n,
+    })
+    return gas === null ? null : withHeadroom(gas)
+  }
+
+  /**
+   * What a private send of `amount` (underlying units) to `recipient` takes: the auto-shield deficit, whether an
+   * approval is needed, and per-step gas (estimated where the node can simulate it, FALLBACK_GAS otherwise).
+   */
+  async planPrivateSend(
+    token: BubbleToken,
+    recipient: string | undefined,
+    amount: bigint,
+  ): Promise<PrivateSendPlan> {
+    const [publicBalance, privateBalance, allowance] = await Promise.all([
+      this.readPublicBalance(token),
+      this.readPrivateBalance(token),
+      this.readAllowance(token),
+    ])
+    const available = privateBalance ?? 0n
+    const deficit = amount > available ? amount - available : 0n
+    const needsApproval = deficit > 0n && allowance < deficit
+    const insufficient = amount > publicBalance + available
+
+    const steps: PrivateSendPlan["steps"] = []
+    if (deficit > 0n) {
+      if (needsApproval) {
+        const gas = await this.#estimate(
+          token.underlying,
+          encodeFunctionData({
+            abi: ERC20_ABI,
+            functionName: "approve",
+            args: [token.confidential, deficit],
+          }),
+        )
+        steps.push({ kind: "approve", gas: gas ?? FALLBACK_GAS.approve })
+      }
+      // `wrap` only simulates once the allowance is in place.
+      const wrapGas = needsApproval
+        ? null
+        : await this.#estimate(
+            token.confidential,
+            encodeFunctionData({
+              abi: CONFIDENTIAL_TOKEN_ABI,
+              functionName: "wrap",
+              args: [this.account, deficit],
+            }),
+          )
+      steps.push({ kind: "wrap", gas: wrapGas ?? FALLBACK_GAS.wrap })
+    }
+
+    // The transfer only simulates against an already-shielded balance with a real encrypted input.
+    let transferGas: bigint | null = null
+    if (
+      deficit === 0n &&
+      amount > 0n &&
+      this.isOnboarded() &&
+      recipient &&
+      isAddress(recipient)
+    ) {
+      try {
+        const input = await buildConfidentialAmountInput({
+          value: toConfidentialUnits(token, amount),
+          owner: this.account,
+          aesKey: this.#requireKey(),
+        })
+        transferGas = await this.#estimate(
+          token.confidential,
+          encodeFunctionData({
+            abi: CONFIDENTIAL_TOKEN_ABI,
+            functionName: "confidentialTransfer",
+            args: [getAddress(recipient), input.amount, input.data],
+          }),
+        )
+      } catch {
+        transferGas = null
+      }
+    }
+    steps.push({
+      kind: "confidentialTransfer",
+      gas: transferGas ?? FALLBACK_GAS.confidentialTransfer,
+    })
+
+    return {
+      token,
+      amount,
+      publicBalance,
+      privateBalance,
+      deficit,
+      needsApproval,
+      insufficient,
+      steps,
+      totalGas: steps.reduce((total, step) => total + step.gas, 0n),
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Writes (through GoodWallet's sendTx)
+  // ---------------------------------------------------------------------------
+
+  /** Signs and broadcasts `data` to `to` with GoodWallet's signer; returns the hash once broadcast. */
+  async #send(to: Address, data: Hex, fallbackGas: bigint): Promise<Hash> {
+    const chainId = this.network.chainId
+    const gasLimit = (await this.#estimate(to, data)) ?? fallbackGas
+    const broadcastOptions = await estimateTypeAndFees(chainId)
+    const { hash, trxMinedPromise } = await sendTx(
+      this.#signer,
+      gasLimit,
+      { chainId, to, data, value: 0n },
+      broadcastOptions,
+    )
+    // Confirmation is tracked through the viem client below; keep a revert from surfacing as unhandled.
+    trxMinedPromise.catch(() => {})
+    return hash as Hash
+  }
+
+  /** Waits for the receipt and for the RPC's nonce to catch up, so the next `sendTx` picks a fresh nonce. */
+  async #confirm(hash: Hash): Promise<TransactionReceipt> {
+    const receipt = await this.publicClient.waitForTransactionReceipt({
+      hash,
+      timeout: RECEIPT_TIMEOUT_MS,
+    })
+    if (receipt.status !== "success") {
+      throw new Error(`The transaction failed on chain (${hash}).`)
+    }
+    try {
+      const tx = await this.publicClient.getTransaction({ hash })
+      for (let attempt = 0; attempt < 15; attempt++) {
+        const latest = await this.publicClient.getTransactionCount({
+          address: this.account,
+          blockTag: "latest",
+        })
+        if (latest > tx.nonce) break
+        await sleep(1000)
+      }
+    } catch {
+      // Best effort: a lagging node only makes the next send slower.
+    }
+    return receipt
+  }
+
+  /** Moves public tokens into the private balance: `approve` when needed, then `wrap`. The amount stays public. */
+  async shield(
+    token: BubbleToken,
+    amount: bigint,
+    onStep?: StepReporter,
+  ): Promise<Hash> {
+    if (amount <= 0n) throw new Error("Enter an amount above zero.")
+    const publicBalance = await this.readPublicBalance(token)
+    if (publicBalance < amount) {
+      throw new Error(`Not enough public ${token.underlyingSymbol} to shield.`)
+    }
+    const allowance = await this.readAllowance(token)
+    if (allowance < amount) {
+      onStep?.(`Approving ${token.underlyingSymbol}`)
+      const approveHash = await this.#send(
+        token.underlying,
+        encodeFunctionData({
+          abi: ERC20_ABI,
+          functionName: "approve",
+          args: [token.confidential, amount],
+        }),
+        FALLBACK_GAS.approve,
+      )
+      onStep?.("Waiting for the approval to confirm")
+      await this.#confirm(approveHash)
+    }
+
+    onStep?.(`Shielding ${token.underlyingSymbol}`)
+    const hash = await this.#send(
+      token.confidential,
+      encodeFunctionData({
+        abi: CONFIDENTIAL_TOKEN_ABI,
+        functionName: "wrap",
+        args: [this.account, amount],
+      }),
+      FALLBACK_GAS.wrap,
+    )
+    onStep?.("Waiting for the shield to confirm")
+    await this.#confirm(hash)
+    return hash
+  }
+
+  /**
+   * ERC-7984 `confidentialTransfer` with an encrypted amount, auto-shielding any shortfall first.
+   *
+   * Resolves once the transfer is broadcast; `trxMinedPromise` resolves after it is mined and the moved amount has
+   * been decrypted. A transfer the private balance does not cover does not revert on chain, it moves zero, so the
+   * promise rejects in that case.
+   */
+  async sendConfidential(
+    token: BubbleToken,
+    recipient: string,
+    amount: bigint,
+    options: { autoShield?: boolean; onStep?: StepReporter } = {},
+  ): Promise<{
+    hash: Hash
+    shieldedAmount: bigint
+    trxMinedPromise: Promise<{
+      receipt: TransactionReceipt
+      sentAmount: bigint
+    }>
+  }> {
+    const { autoShield = true, onStep } = options
+    if (!isAddress(recipient))
+      throw new Error("Enter a valid recipient address.")
+    if (amount <= 0n) throw new Error("Enter an amount above zero.")
+    const to = getAddress(recipient)
+
+    await this.ensureOnboarded(onStep)
+
+    const privateBalance = (await this.readPrivateBalance(token)) ?? 0n
+    let shieldedAmount = 0n
+    if (privateBalance < amount) {
+      const deficit = amount - privateBalance
+      if (!autoShield) {
+        throw new Error(
+          `Your private ${token.underlyingSymbol} balance does not cover this amount.`,
+        )
+      }
+      await this.shield(token, deficit, onStep)
+      shieldedAmount = deficit
+    }
+
+    onStep?.("Encrypting the amount")
+    const input = await buildConfidentialAmountInput({
+      value: toConfidentialUnits(token, amount),
+      owner: this.account,
+      aesKey: this.#requireKey(),
+    })
+
+    onStep?.("Sending the private transfer")
+    const hash = await this.#send(
+      token.confidential,
+      encodeFunctionData({
+        abi: CONFIDENTIAL_TOKEN_ABI,
+        functionName: "confidentialTransfer",
+        args: [to, input.amount, input.data],
+      }),
+      FALLBACK_GAS.confidentialTransfer,
+    )
+
+    const trxMinedPromise = (async () => {
+      const receipt = await this.#confirm(hash)
+      const moved = parseEventLogs({
+        abi: CONFIDENTIAL_TOKEN_ABI,
+        eventName: "ConfidentialTransfer",
+        logs: receipt.logs,
+      }).find(
+        (log) =>
+          isSameAddress(log.address, token.confidential) &&
+          isSameAddress(log.args.from, this.account) &&
+          isSameAddress(log.args.to, to),
+      )
+      if (!moved) {
+        throw new Error("The transfer confirmed, but its event was not found.")
+      }
+      const sentAmount = toUnderlyingUnits(
+        token,
+        await this.decryptHandle(BigInt(moved.args.amount)),
+      )
+      if (sentAmount === 0n) {
+        throw new Error(
+          "Nothing was sent: your private balance does not cover this amount.",
+        )
+      }
+      return { receipt, sentAmount }
+    })()
+
+    return { hash, shieldedAmount, trxMinedPromise }
+  }
+
+  /**
+   * ERC-7984 `unwrap` with an encrypted amount, then waits for the MPC callback: `UnwrapFinalized` pays the
+   * underlying (zero when the balance did not cover it); `UnwrapParked` holds the payout, which is then claimed with
+   * `claimUnwrapped`.
+   */
+  async unshield(
+    token: BubbleToken,
+    amount: bigint,
+    onStep?: StepReporter,
+  ): Promise<UnshieldResult> {
+    if (amount <= 0n) throw new Error("Enter an amount above zero.")
+    await this.ensureOnboarded(onStep)
+
+    onStep?.("Encrypting the amount")
+    const input = await buildConfidentialAmountInput({
+      value: toConfidentialUnits(token, amount),
+      owner: this.account,
+      aesKey: this.#requireKey(),
+    })
+
+    onStep?.(`Unshielding ${token.underlyingSymbol}`)
+    const hash = await this.#send(
+      token.confidential,
+      encodeFunctionData({
+        abi: CONFIDENTIAL_TOKEN_ABI,
+        functionName: "unwrap",
+        args: [this.account, this.account, input.amount, input.data],
+      }),
+      FALLBACK_GAS.unwrap,
+    )
+    onStep?.("Waiting for the unshield request to confirm")
+    const receipt = await this.#confirm(hash)
+
+    const requested = parseEventLogs({
+      abi: CONFIDENTIAL_TOKEN_ABI,
+      eventName: "UnwrapRequested",
+      logs: receipt.logs,
+    }).find((log) => isSameAddress(log.address, token.confidential))
+    if (!requested) return { hash, status: "timeout", paidAmount: null }
+    const { unwrapRequestId } = requested.args
+
+    onStep?.(`Bubble is releasing your ${token.underlyingSymbol}`)
+    const settled = await this.#waitForUnwrap(
+      token,
+      unwrapRequestId,
+      receipt.blockNumber,
+    )
+    if (settled.status !== "parked") {
+      return { hash, ...settled, unwrapRequestId }
+    }
+
+    try {
+      const claimHash = await this.claimUnwrapped(
+        token,
+        unwrapRequestId,
+        onStep,
+      )
+      return {
+        hash,
+        status: "claimed",
+        paidAmount: settled.paidAmount,
+        claimHash,
+        unwrapRequestId,
+      }
+    } catch (e) {
+      // The payout stays parked on chain; the caller keeps the request id so it can be claimed later.
+      console.warn("Bubble: claimUnwrapped failed, payout stays parked", e)
+      return { hash, ...settled, unwrapRequestId }
+    }
+  }
+
+  /** Whether `claimUnwrapped(unwrapRequestId)` would succeed now (the payout is parked and not yet claimed). */
+  async canClaimUnwrapped(
+    token: BubbleToken,
+    unwrapRequestId: Hex,
+  ): Promise<boolean> {
+    try {
+      await this.publicClient.simulateContract({
+        address: token.confidential,
+        abi: CONFIDENTIAL_TOKEN_ABI,
+        functionName: "claimUnwrapped",
+        args: [unwrapRequestId],
+        account: this.account,
+      })
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Claims a parked unwrap payout (`UnwrapParked`) into the public balance. */
+  async claimUnwrapped(
+    token: BubbleToken,
+    unwrapRequestId: Hex,
+    onStep?: StepReporter,
+  ): Promise<Hash> {
+    onStep?.(`Claiming your ${token.underlyingSymbol}`)
+    const claimHash = await this.#send(
+      token.confidential,
+      encodeFunctionData({
+        abi: CONFIDENTIAL_TOKEN_ABI,
+        functionName: "claimUnwrapped",
+        args: [unwrapRequestId],
+      }),
+      FALLBACK_GAS.claimUnwrapped,
+    )
+    onStep?.("Waiting for the claim to confirm")
+    await this.#confirm(claimHash)
+    return claimHash
+  }
+
+  async #waitForUnwrap(
+    token: BubbleToken,
+    unwrapRequestId: Hex,
+    fromBlock: bigint,
+  ): Promise<Omit<UnshieldResult, "hash">> {
+    const deadline = Date.now() + UNWRAP_SETTLEMENT_TIMEOUT_MS
+    while (Date.now() < deadline) {
+      try {
+        const [finalized, parked] = await Promise.all([
+          this.publicClient.getContractEvents({
+            address: token.confidential,
+            abi: CONFIDENTIAL_TOKEN_ABI,
+            eventName: "UnwrapFinalized",
+            args: { unwrapRequestId },
+            fromBlock,
+          }),
+          this.publicClient.getContractEvents({
+            address: token.confidential,
+            abi: CONFIDENTIAL_TOKEN_ABI,
+            eventName: "UnwrapParked",
+            args: { unwrapRequestId },
+            fromBlock,
+          }),
+        ])
+        if (finalized[0]) {
+          const paid = finalized[0].args.cleartextAmount ?? 0n
+          return { status: paid > 0n ? "success" : "failed", paidAmount: paid }
+        }
+        if (parked[0]) {
+          return { status: "parked", paidAmount: parked[0].args.amount ?? null }
+        }
+      } catch {
+        // The unwrap is already on chain, so a failed poll is not a failed unshield. Load-balanced RPCs (forno) can
+        // answer from a node still behind the receipt's block; the next poll catches up.
+      }
+      await sleep(UNWRAP_POLL_INTERVAL_MS)
+    }
+    return { status: "timeout", paidAmount: null }
+  }
+
+  explorerTxUrl(hash: Hash): string {
+    return `${this.network.explorerUrl.replace(/\/+$/, "")}/tx/${hash}`
+  }
+}
+
+const clients = new WeakMap<EVMSigner, Map<number, SodaClient>>()
+
+/** One client per signer + chain (shares the proxy client and session key store). */
+export const getSodaClient = (
+  signer: EVMSigner,
+  chainId: number = CELO_BUBBLE.chainId,
+): SodaClient => {
+  const network = getBubbleNetwork(chainId)
+  if (!network) throw new Error(`Bubble is not available on chain ${chainId}`)
+  let perChain = clients.get(signer)
+  if (!perChain) {
+    perChain = new Map()
+    clients.set(signer, perChain)
+  }
+  let client = perChain.get(chainId)
+  if (!client) {
+    client = new SodaClient({ signer, network })
+    perChain.set(chainId, client)
+  }
+  return client
+}

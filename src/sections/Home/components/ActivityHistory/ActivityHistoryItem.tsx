@@ -1,4 +1,5 @@
 import type { JSX } from "react"
+import { Icon } from "ui"
 
 import { TokenLogo } from "@/components/TokenLogo/TokenLogo"
 import { truncateString } from "@/components/Utils/format"
@@ -23,6 +24,8 @@ export type ActivityHistoryItem = {
   priceToken?: string
   incoming: boolean
   showChainName: boolean
+  /** Sent through Bubble ERC-7984: the amount is hidden on-chain. */
+  isPrivate?: boolean
 }
 
 type ActivityHistoryItemProps = {
@@ -64,6 +67,7 @@ export const ActivityHistoryItem = ({
     amount,
     incoming,
     tokenAddress,
+    isPrivate,
   } = historyItem
 
   return (
@@ -78,7 +82,23 @@ export const ActivityHistoryItem = ({
         />
         <div className="flex flex-col">
           <span className="text-base font-semibold">{name}</span>
-          <h6 className="text-[#999]">{truncateString(label, 10)}</h6>
+          <div className="flex items-center gap-1">
+            <h6 className="text-[#999]">
+              {truncateString(
+                isPrivate ? label.replace(/ \(Private\)$/, "") : label,
+                10,
+              )}
+            </h6>
+            {isPrivate && (
+              <span
+                className="inline-flex items-center gap-0.5 rounded-full px-1.5 text-[10px] leading-4 font-semibold text-[var(--brand-primary)] border border-[var(--brand-primary)]"
+                title="Private · Bubble ERC-7984: the amount is encrypted on-chain"
+              >
+                <Icon name="BsLockFill" />
+                Private
+              </span>
+            )}
+          </div>
         </div>
       </div>
       {/* right side */}

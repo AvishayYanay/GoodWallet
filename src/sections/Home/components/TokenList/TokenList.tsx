@@ -5,14 +5,18 @@ import Image from "next/image"
 import { Slide1, Text } from "ui"
 
 import { getChainName } from "@/chain/chains"
+import { BubblePrivateBadge } from "@/components/Bubble/BubbleBalanceSplit"
 import { LoadingSpinner } from "@/components/Snippet/LoadingSpinner"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
+import { findBubbleToken } from "@/lib/soda/config"
+import { useSodaBalances } from "@/lib/soda/useSodaBalances"
 import { useSelectedCurrency } from "@/stores/currencyStore"
 import type { TokenIdentifier } from "@/tokens/types"
 import { useTranslation } from "@/translations"
 
 import { TokenItemView } from "./TokenItem"
 import { TokenItemViewAlt } from "./TokenItemAlt"
+import type { TokenItem } from "./types"
 
 export type TokenListProps = {
   selectedChainId?: number
@@ -30,13 +34,13 @@ export const TokenList = ({
   useAlt = false,
 }: TokenListProps) => {
   const { balances, tokens, isLoading } = useTokenBalances()
+  const { balances: sodaBalances } = useSodaBalances()
   const selectedCurrency = useSelectedCurrency()
   const { translations } = useTranslation()
 
-  const tokenList = useMemo(
-    () =>
-      tokens &&
-      balances &&
+  const tokenList = useMemo(() => {
+    if (!tokens || !balances) return undefined
+    const list: Array<TokenIdentifier & TokenItem> =
       balances.byUsdValue.flatMap((balance) => {
         const token = tokens.getBy(balance)
         const { chainId } = balance
@@ -54,9 +58,30 @@ export const TokenList = ({
                 chainName: getChainName(chainId),
               },
             ]
-      }),
-    [tokens, balances, selectedChainId],
-  )
+      })
+
+    // Bubble tokens held only privately (0 public) are not in `balances`; list them with a zero public amount.
+    for (const {
+      token: bubbleToken,
+      privateBalance,
+    } of sodaBalances?.values() ?? []) {
+      if (!privateBalance || privateBalance <= 0n) continue
+      if (selectedChainId && bubbleToken.chainId !== selectedChainId) continue
+      const id = {
+        chainId: bubbleToken.chainId,
+        address: bubbleToken.underlying,
+      }
+      if (balances.byChain.getBy(id)) continue
+      const token = tokens.getBy(id)
+      if (!token) continue
+      list.push({
+        ...token,
+        amount: "0",
+        chainName: getChainName(token.chainId),
+      })
+    }
+    return list
+  }, [tokens, balances, sodaBalances, selectedChainId])
 
   return (
     <div
@@ -79,6 +104,18 @@ export const TokenList = ({
               selectedCurrency={selectedCurrency}
               isSelected={selectedTokenIdentifier?.isEqual(token)}
               onClick={() => onTokenIdentifierChange?.(token)}
+              extra={(() => {
+                const bubbleToken = findBubbleToken(
+                  token.chainId,
+                  token.address,
+                )
+                return bubbleToken ? (
+                  <BubblePrivateBadge
+                    token={bubbleToken}
+                    symbol={token.symbol}
+                  />
+                ) : null
+              })()}
             />
           ),
         )

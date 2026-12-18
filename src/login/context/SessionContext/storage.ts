@@ -1,6 +1,7 @@
 import type { Jsonify } from "type-fest"
 import { proxy, ref } from "valtio"
 
+import { clearBubbleKeys } from "@/lib/soda/keyStore"
 import { getPrivateKeySession } from "@/login/adapters/privatekey"
 import type { Addresses, ISigner, ISignerSession } from "@/login/types"
 import { resetWalletConnectDialogs } from "@/sections/WalletConnect/store/walletConnectDialogStore"
@@ -25,7 +26,13 @@ const fromJSON = async (
 ): Promise<ISignerSession | null> => {
   switch (sessionJSON.type) {
     case "PRIVATE_KEY": {
-      const { userName, profileImage, authProvider, masterSeed } = sessionJSON
+      const {
+        userName,
+        profileImage,
+        authProvider,
+        masterSeed,
+        evmPrivateKey,
+      } = sessionJSON
       if (!masterSeed) {
         return null
       }
@@ -35,6 +42,7 @@ const fromJSON = async (
         authProvider ?? "NA",
         userName,
         profileImage,
+        { evmPrivateKey },
       )
     }
   }
@@ -79,6 +87,7 @@ export const setSession = (session: ISignerSession | null) => {
 
 export const logout = () => {
   resetWalletConnectDialogs()
+  clearBubbleKeys()
   setSession(null)
 }
 

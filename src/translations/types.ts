@@ -3,6 +3,23 @@ import type { ISigner } from "@/login"
 export type LoginTranslations = {
   signinText: string
   failedNotification: string
+  localWallet: {
+    divider: string
+    importWallet: string
+    createWallet: string
+    importTitle: string
+    importDescription: string
+    importPlaceholder: string
+    invalidSecret: string
+    derivedAddress: string
+    continue: string
+    back: string
+    createTitle: string
+    createWarning: string
+    savedConfirmation: string
+    copy: string
+    secretLabel: string
+  }
   google: string
   facebook: string
   pwdless: string
@@ -291,6 +308,47 @@ export type FundTranslations = {
   continueButtonText: string
 }
 
+export type BubbleTranslations = {
+  sendPrivately: string
+  sendPrivatelyHint: string
+  publicBalance: string
+  privateBalance: string
+  locked: string
+  unlock: string
+  unlockShort: string
+  unlockFailed: string
+  shield: string
+  unshield: string
+  shieldTitle: (symbol: string) => string
+  unshieldTitle: (symbol: string) => string
+  shieldDescription: string
+  unshieldDescription: string
+  available: (amount: string) => string
+  max: string
+  cancel: string
+  success: (action: string, amount: string) => string
+  failure: (action: string) => string
+  unshieldPending: string
+  privacyMode: string
+  privacyModeValue: string
+  amountEncrypted: string
+  autoShieldStep: (amount: string) => string
+  autoShieldApproval: string
+  transferStep: (step: number) => string
+  insufficientBalance: string
+  privateBalances: string
+  poweredBy: string
+  privateSuffix: string
+  shieldUnshield: string
+  pendingClaims: (count: number) => string
+  claim: string
+  claimSuccess: (symbol: string) => string
+  claimNotReady: string
+  unshieldParked: string
+  privateOnlyNotice: string
+  stepsTitle: string
+}
+
 export type TypedTranslations = {
   fund: FundTranslations
   privacy: PrivacyTranslations
@@ -308,4 +366,5 @@ export type TypedTranslations = {
   qrReader: QrReaderTranslations
   walletConnect: WalletConnectTranslations
   onboarding: OnboardingTranslations
+  bubble: BubbleTranslations
 }

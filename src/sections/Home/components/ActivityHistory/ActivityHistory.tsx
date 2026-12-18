@@ -114,6 +114,7 @@ export const ActivityHistory = () => {
             }),
             incoming: tx.txDirection === TxDirection.INCOMING,
             showChainName: selectedChainId === null,
+            isPrivate: tx.isPrivate,
           }
         })
     },
