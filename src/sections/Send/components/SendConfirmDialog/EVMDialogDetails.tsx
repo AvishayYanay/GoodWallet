@@ -1,6 +1,8 @@
 import { useEffect, useMemo } from "react"
-import { Text } from "ui"
+import { Box, Icon, Text } from "ui"
+import { formatUnits as formatUnitsBigint } from "viem"
 
+import bubbleStyles from "@/components/Bubble/Bubble.module.css"
 import { truncateString } from "@/components/Utils/format"
 import {
   formatTokenAmount,
@@ -15,11 +17,16 @@ import {
   useBroadcastOptions,
   useGasCosts,
   useIsTransactionValid,
+  usePrivateSendPlan,
   useSubmitTransaction,
   useTotalCosts,
 } from "../../hooks/evmTransaction"
 import { useFormSnapshot } from "../../hooks/form"
-import { useSelectedTokens } from "../../hooks/transaction"
+import {
+  useAmountUnits,
+  usePrivateSendState,
+  useSelectedTokens,
+} from "../../hooks/transaction"
 import style from "../../SendView.module.css"
 import type { DetailsProps } from "./types"
 
@@ -32,6 +39,7 @@ export const EVMDialogDetails = ({
 
   const { translations } = useTranslation()
   const sendTranslations = translations.send
+  const bubbleTranslations = translations.bubble
   const selectedCurrency = useSelectedCurrency()
 
   const useFormSnap = useFormSnapshot()
@@ -52,6 +60,28 @@ export const EVMDialogDetails = ({
   } = useSelectedTokens()
 
   const { data: broadcastOptions } = useBroadcastOptions()
+
+  const { isPrivateActive, bubbleToken, privateUnits, spendableUnits } =
+    usePrivateSendState()
+  const { data: privatePlan } = usePrivateSendPlan()
+  const amountUnits = useAmountUnits()
+
+  // Private balance that does not cover the amount: the send auto-shields the difference first.
+  const autoShieldUnits =
+    !isPrivateActive || amountUnits === undefined
+      ? 0n
+      : ((privatePlan?.amount === amountUnits
+          ? privatePlan.deficit
+          : undefined) ??
+        (amountUnits > (privateUnits ?? 0n)
+          ? amountUnits - (privateUnits ?? 0n)
+          : 0n))
+  const isPrivateAmountTooHigh =
+    isPrivateActive &&
+    ((amountUnits !== undefined &&
+      spendableUnits !== undefined &&
+      amountUnits > spendableUnits) ||
+      (privatePlan?.amount === amountUnits && !!privatePlan?.insufficient))
 
   useEffect(() => {
     setSubmitTransaction(handleSubmitTransaction)
@@ -114,6 +144,51 @@ export const EVMDialogDetails = ({
   return (
     <div>
       <div className={style.sendReviewInfo}>
+        {isPrivateActive && bubbleToken && (
+          <div className={style.sendReviewInfoLine}>
+            <Text style="14-600" color="text-secondary" align="left">
+              {bubbleTranslations.privacyMode}
+            </Text>
+            <Box width="content" gap="small">
+              <Icon name="BsShieldLock" />
+              <Text style="14-400" align="right" color="white">
+                {bubbleTranslations.privacyModeValue}
+              </Text>
+            </Box>
+            <Text style="12-400" color="text-secondary" align="left">
+              {bubbleTranslations.amountEncrypted}
+            </Text>
+            {autoShieldUnits > 0n && (
+              <div className={bubbleStyles.steps}>
+                <div className={bubbleStyles.step}>
+                  <span className={bubbleStyles.stepDot} />
+                  <Text style="12-400" color="white" translate="no">
+                    {bubbleTranslations.autoShieldStep(
+                      formatTokenAmount(
+                        formatUnitsBigint(
+                          autoShieldUnits,
+                          bubbleToken.underlyingDecimals,
+                        ),
+                        selectedToken?.symbol ?? bubbleToken.underlyingSymbol,
+                      ),
+                    )}
+                    {privatePlan?.needsApproval
+                      ? ` (${bubbleTranslations.autoShieldApproval})`
+                      : ""}
+                    {" →"}
+                  </Text>
+                </div>
+                <div className={bubbleStyles.step}>
+                  <span className={bubbleStyles.stepDot} />
+                  <Text style="12-400" color="white">
+                    {bubbleTranslations.transferStep(2)}
+                  </Text>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         <div className={style.sendReviewInfoLine}>
           <Text style="14-600" color="text-secondary" align="left">
             {sendTranslations.to}
@@ -162,6 +237,10 @@ export const EVMDialogDetails = ({
             align="center"
           >
             {sendTranslations.sendDisclaimer}
+          </Text>
+        ) : isPrivateAmountTooHigh ? (
+          <Text style="12-400" color="error" align="center">
+            {bubbleTranslations.insufficientBalance}
           </Text>
         ) : (
           <Text style="12-400" color="error" align="center">

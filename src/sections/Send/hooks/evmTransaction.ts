@@ -1,8 +1,9 @@
 import { useCallback } from "react"
 import { parseUnits } from "ethers/utils"
 import type { SWRConfiguration, SWRResponse } from "swr"
+import useSWR from "swr"
 import { default as useSWRImmutable } from "swr/immutable"
-import { useSnapshot } from "valtio"
+import { proxy, useSnapshot } from "valtio"
 
 import {
   type BroadcastOptions,
@@ -18,6 +19,11 @@ import {
 } from "ethers-utils"
 import { getChainProvider } from "@/chain/provider/provider"
 import { TxDirection } from "@/hooks/useLedger/types"
+import type { PrivateSendPlan } from "@/lib/soda/client"
+import {
+  refreshSodaBalances,
+  useBubbleKeysVersion,
+} from "@/lib/soda/useSodaBalances"
 import { useSessionContext } from "@/login"
 import { activityHistoryStore } from "@/stores/transactionHistoryStore"
 import { mulWithTokenBalanceUsdPrice } from "@/tokens/utils"
@@ -26,11 +32,51 @@ import { useFormSnapshot } from "./form"
 import {
   useAmountLimits,
   useAmountUnits,
+  usePrivateSendState,
   useSelectedTokens,
 } from "./transaction"
 
 export const DEFAULT_ERC20_GAS_LIMIT = BigInt(400_000)
 export const DEFAULT_NATIVE_GAS_LIMIT = BigInt(21_000)
+
+/** Progress of an in-flight private send (auto-shield + confidential transfer), for the Send screen. */
+export const privateSendProgress = proxy<{ step: string | undefined }>({
+  step: undefined,
+})
+
+/**
+ * The Bubble plan for the current private send: auto-shield deficit, approval need and per-step gas.
+ * `undefined` when the send is not private.
+ */
+export const usePrivateSendPlan = () => {
+  const { toAddress } = useFormSnapshot()
+  const amountUnits = useAmountUnits()
+  const { isPrivateActive, bubbleToken, soda } = usePrivateSendState()
+  const keysVersion = useBubbleKeysVersion()
+  const client = soda.client
+
+  return useSWR<PrivateSendPlan>(
+    isPrivateActive && bubbleToken && client
+      ? [
+          "privateSendPlan",
+          client.account,
+          bubbleToken.confidential,
+          toAddress ?? "",
+          (amountUnits ?? 0n).toString(),
+          keysVersion,
+        ]
+      : null,
+    () => {
+      if (!client || !bubbleToken) throw new Error("Bubble is not available")
+      return client.planPrivateSend(bubbleToken, toAddress, amountUnits ?? 0n)
+    },
+    {
+      keepPreviousData: true,
+      revalidateOnFocus: false,
+      refreshInterval: 30_000,
+    },
+  )
+}
 
 const useBroadcastRequest = () => {
   const { toAddress } = useFormSnapshot()
@@ -76,9 +122,14 @@ const useGasLimit = () => {
   const { isSelectedTokenERC20 } = useSelectedTokens()
   const { data: broadcastRequest } = useBroadcastRequest()
   const { signer } = useSessionContext()
+  const { isPrivateActive } = usePrivateSendState()
+  const { data: privatePlan } = usePrivateSendPlan()
   const from = signer?.EVM.address
-  return useSWRImmutable(
-    broadcastRequest && from && isSelectedTokenERC20 !== undefined
+  const publicGasLimit = useSWRImmutable(
+    !isPrivateActive &&
+      broadcastRequest &&
+      from &&
+      isSelectedTokenERC20 !== undefined
       ? [broadcastRequest, from, isSelectedTokenERC20, "estimateGasLimit"]
       : null,
     async ([broadcastRequest, from, isSelectedTokenERC20]) => {
@@ -89,6 +140,8 @@ const useGasLimit = () => {
     },
     { keepPreviousData: true },
   )
+  // Private: approve (if needed) + wrap (if auto-shielding) + confidentialTransfer.
+  return isPrivateActive ? { data: privatePlan?.totalGas } : publicGasLimit
 }
 
 export const useGasCosts = () => {
@@ -193,6 +246,9 @@ export const useIsTransactionValid = (): boolean => {
   } = useSelectedTokens()
   const gasCosts = useGasCosts()
   const amountLimits = useAmountLimits()
+  const { isPrivateActive, spendableUnits } = usePrivateSendState()
+  const { data: privatePlan } = usePrivateSendPlan()
+  const amountUnits = useAmountUnits()
 
   if (
     !toAddress ||
@@ -250,6 +306,23 @@ export const useIsTransactionValid = (): boolean => {
     return false
   }
 
+  if (isPrivateActive) {
+    // A confidential transfer the balance does not cover moves zero instead of reverting: block it up front.
+    if (
+      spendableUnits === undefined ||
+      amountUnits === undefined ||
+      amountUnits > spendableUnits ||
+      !privatePlan ||
+      privatePlan.amount !== amountUnits ||
+      privatePlan.insufficient
+    ) {
+      console.debug(
+        "Transaction is not valid: private amount exceeds public + private balance",
+      )
+      return false
+    }
+  }
+
   return true
 }
 
@@ -265,10 +338,65 @@ export const useSubmitTransaction = () => {
   const { addPropagatingTx } = useSnapshot(activityHistoryStore)
 
   const isTransactionValid = useIsTransactionValid()
+  const { toAddress } = useFormSnapshot()
+  const amountUnits = useAmountUnits()
+  const { isPrivateActive, bubbleToken, soda } = usePrivateSendState()
 
   return useCallback(async () => {
     if (isTransactionValid !== true) {
       throw new Error(`Cannot send transaction: transaction is not valid`)
+    }
+
+    if (isPrivateActive) {
+      if (
+        !amountInCrypto ||
+        amountUnits === undefined ||
+        !toAddress ||
+        !signer ||
+        !selectedToken ||
+        !bubbleToken ||
+        !soda.client
+      ) {
+        throw new Error(`Cannot send private transaction: missing data`)
+      }
+      const client = soda.client
+      const to = normalizeEvmAddress(toAddress, selectedToken.chainId)
+      const setStep = (step: string | undefined) => {
+        privateSendProgress.step = step
+      }
+      try {
+        // ensureOnboarded -> auto-shield deficit (approve + wrap) -> encrypt -> confidentialTransfer
+        const { hash, trxMinedPromise } = await client.sendConfidential(
+          bubbleToken,
+          to,
+          amountUnits,
+          { autoShield: true, onStep: setStep },
+        )
+        setStep("Waiting for the private transfer to confirm")
+        addPropagatingTx({
+          hash,
+          chainId: selectedToken.chainId,
+          method: "Sent (Private)",
+          txDirection: TxDirection.OUTGOING,
+          from: signer.EVM.address,
+          to: to.toLowerCase(),
+          tokenAddress: selectedToken.address,
+          amount: amountInCrypto,
+          timestamp: new Date().getTime() / 1000,
+          isPrivate: true,
+        })
+        return {
+          hash,
+          trxMinedPromise: trxMinedPromise.finally(() => {
+            setStep(undefined)
+            refreshSodaBalances()
+          }),
+        }
+      } catch (e) {
+        setStep(undefined)
+        refreshSodaBalances()
+        throw e
+      }
     }
 
     if (
@@ -314,6 +442,11 @@ export const useSubmitTransaction = () => {
     gasLimit,
     selectedNativeToken,
     addPropagatingTx,
+    isPrivateActive,
+    bubbleToken,
+    soda.client,
+    toAddress,
+    amountUnits,
   ])
 }
 

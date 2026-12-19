@@ -44,6 +44,8 @@ interface TokensDrawerProps {
   openDrawer?: "origin" | "target"
   selectedToken?: Token
   defaultChainId?: number
+  /** Also list these tokens under "onlyTokensWithBalance" (e.g. tokens held only in a private Bubble balance). */
+  includeToken?: (token: TokenIdentifier) => boolean
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -59,6 +61,7 @@ export const TokensDrawer = ({
   onSelect,
   selectedToken,
   defaultChainId,
+  includeToken,
 }: TokensDrawerProps) => {
   const { tokens, prices, balances } = useTokenBalances()
   const { translations } = useTranslation()
@@ -95,14 +98,15 @@ export const TokensDrawer = ({
         const hasBalance = !!balance?.amount
         const passesFilter =
           filter === "allTokens" ||
-          (filter === "onlyTokensWithBalance" && hasBalance)
+          (filter === "onlyTokensWithBalance" &&
+            (hasBalance || !!includeToken?.(token)))
         if (passesFilter) {
           fullTokens.push({ token, balance, priceUsd })
         }
       })
     })
     return fullTokens
-  }, [tokens, balances, prices, filter])
+  }, [tokens, balances, prices, filter, includeToken])
 
   // ─── Chain filter pills (horizontal scrollable) ───
   const availableChainIds = useMemo(() => {
@@ -154,7 +158,7 @@ export const TokensDrawer = ({
   const closeDetailsDrawer = useCallback(() => setDetailsToken(undefined), [])
 
   // ─── Empty state: no tokens with balance → show onramp guide ───
-  if (filter === "onlyTokensWithBalance" && !balances?.byUsdValue.length) {
+  if (filter === "onlyTokensWithBalance" && !filteredFullTokens.length) {
     return (
       <Drawer open={isOpen} onClose={onClose}>
         <CryptoOnRampGuide />

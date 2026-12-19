@@ -38,10 +38,11 @@ export default function OptionsView() {
     })
 
     if (status === "accepted") {
-      const privateKey = await getPrivateKeyHex(
-        selectedChainType,
-        session.masterSeed,
-      )
+      // Imported local wallets pin the EVM key; every other key is derived from the master seed.
+      const privateKey =
+        selectedChainType === "EVM" && session.evmPrivateKey
+          ? session.evmPrivateKey.replace(/^0x/, "")
+          : await getPrivateKeyHex(selectedChainType, session.masterSeed)
       navigator.clipboard.writeText(privateKey)
       captureEvent({ type: AnalyticsEventTypes.PrivateKeyCopied })
       setSelectedChainType(undefined)

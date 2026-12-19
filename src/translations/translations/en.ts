@@ -30,6 +30,26 @@ const en: TypedTranslations = {
   login: {
     signinText: "To start using your wallet please sign in",
     failedNotification: "Failed to login. Please try again",
+    localWallet: {
+      divider: "or use a local wallet",
+      importWallet: "Import wallet (private key / seed)",
+      createWallet: "Create fresh wallet",
+      importTitle: "Import wallet",
+      importDescription:
+        "Paste a GoodWallet private key (64 hex characters) or a 12/24-word seed phrase. It stays in this browser and is never sent anywhere. Addresses use GoodWallet's derivation, so a seed phrase gives different addresses than MetaMask.",
+      importPlaceholder: "Private key or seed phrase",
+      invalidSecret:
+        "Enter a 64-character hex private key or a valid 12/24-word seed phrase",
+      derivedAddress: "Your EVM address",
+      continue: "Continue",
+      back: "Back",
+      createTitle: "Your new wallet",
+      createWarning:
+        "This secret is the only way to restore the wallet. Copy it somewhere safe; anyone with it controls your funds.",
+      savedConfirmation: "I saved my secret",
+      copy: "Copy secret",
+      secretLabel: "Wallet secret (private key)",
+    },
     google: "Continue with Google",
     facebook: "Continue with Facebook",
     pwdless: "Continue via SMS code",
@@ -140,6 +160,56 @@ const en: TypedTranslations = {
     title: "Receive",
     scan: "Scan code to receive funds",
     error: "An error occurred while fetching the address.",
+  },
+  bubble: {
+    sendPrivately: "Send privately",
+    sendPrivatelyHint: "Hides the transfer amount on-chain via Bubble ERC-7984",
+    publicBalance: "Public",
+    privateBalance: "Private",
+    locked: "Locked",
+    unlock: "Unlock private balance",
+    unlockShort: "Unlock private",
+    unlockFailed: "Could not unlock your private balance",
+    shield: "Shield",
+    unshield: "Unshield",
+    shieldTitle: (symbol) => `Shield ${symbol}`,
+    unshieldTitle: (symbol) => `Unshield ${symbol}`,
+    shieldDescription:
+      "Move public tokens into your private balance. The shielded amount is visible on-chain; private transfers from it are not.",
+    unshieldDescription:
+      "Move tokens from your private balance back to your public balance.",
+    available: (amount) => `${amount} available`,
+    max: "MAX",
+    cancel: "Cancel",
+    success: (action, amount) => `${action}: ${amount}`,
+    failure: (action) => `${action} failed`,
+    unshieldPending:
+      "Unshield submitted. Bubble is still releasing your tokens; your balance will update shortly.",
+    privacyMode: "Privacy",
+    privacyModeValue: "Bubble ERC-7984 (encrypted amount)",
+    amountEncrypted:
+      "The amount is encrypted on-chain. Only you and the recipient can decrypt it.",
+    autoShieldStep: (amount) => `Step 1: Auto-shield ${amount}`,
+    autoShieldApproval: "includes a one-time token approval",
+    transferStep: (step) => `Step ${step}: Confidential transfer`,
+    insufficientBalance: "Amount exceeds your public + private balance",
+    privateBalances: "Private balances",
+    poweredBy: "Bubble by Soda Labs",
+    privateSuffix: "private",
+    shieldUnshield: "Shield / Unshield",
+    pendingClaims: (count) =>
+      count === 1
+        ? "1 unshield is waiting to be claimed"
+        : `${count} unshields are waiting to be claimed`,
+    claim: "Claim",
+    claimSuccess: (symbol) => `Claimed your ${symbol}`,
+    claimNotReady:
+      "Not claimable yet. Bubble may still be releasing it; try again shortly.",
+    unshieldParked:
+      "Unshield parked by Bubble. Claim it from the Shield / Unshield panel.",
+    privateOnlyNotice:
+      "Your public balance is empty, so this send uses your private balance.",
+    stepsTitle: "Steps",
   },
   send: {
     amount: "Amount",

@@ -1,0 +1,388 @@
+"use client"
+
+import { useEffect, useState } from "react"
+import { Box, Button, createToast, Drawer, Icon, Text, updateToast } from "ui"
+import { formatUnits, type Hex, parseUnits } from "viem"
+
+import { formatTokenAmount } from "@/components/Utils/tokenFormat"
+import { useTokenBalances } from "@/hooks/useTokenBalances"
+import type { BubbleToken } from "@/lib/soda/config"
+import {
+  addPendingUnwrap,
+  removePendingUnwrap,
+  usePendingUnwraps,
+} from "@/lib/soda/pendingUnwraps"
+import {
+  refreshSodaBalances,
+  useSodaTokenBalance,
+} from "@/lib/soda/useSodaBalances"
+import { useTranslation } from "@/translations"
+
+import styles from "./Bubble.module.css"
+
+export type ShieldMode = "shield" | "unshield"
+
+const AMOUNT_PATTERN = /^\d*\.?\d*$/
+
+const errorMessage = (e: unknown) =>
+  e instanceof Error ? e.message : String(e)
+
+/**
+ * Bottom-sheet panel to move a Bubble token between the public ERC-20 balance and the private ERC-7984 balance,
+ * and to claim unshield payouts Bubble parked.
+ */
+export const BubbleShieldDrawer = ({
+  open,
+  onClose,
+  token,
+  symbol,
+  initialMode = "shield",
+}: {
+  open: boolean
+  onClose: () => void
+  token: BubbleToken
+  /** Display symbol of the wallet token (defaults to the underlying symbol). */
+  symbol?: string
+  initialMode?: ShieldMode
+}) => {
+  const t = useTranslation().translations.bubble
+  const displaySymbol = symbol ?? token.underlyingSymbol
+  const { mutateBalancesForChain } = useTokenBalances()
+  const { client, balance, isOnboarded, unlock } = useSodaTokenBalance({
+    chainId: token.chainId,
+    address: token.underlying,
+  })
+  const pending = usePendingUnwraps(
+    token.chainId,
+    client?.account,
+    token.confidential,
+  )
+
+  const [mode, setMode] = useState<ShieldMode>(initialMode)
+  const [amount, setAmount] = useState("")
+  const [step, setStep] = useState<string>()
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => {
+    if (open) {
+      setMode(initialMode)
+      setAmount("")
+    }
+  }, [open, initialMode])
+
+  const available =
+    mode === "shield"
+      ? balance?.publicBalance
+      : (balance?.privateBalance ?? undefined)
+  const availableText =
+    available === undefined
+      ? undefined
+      : formatUnits(available, token.underlyingDecimals)
+
+  let amountUnits: bigint | undefined
+  try {
+    amountUnits =
+      amount && Number(amount) > 0
+        ? parseUnits(amount, token.underlyingDecimals)
+        : undefined
+  } catch {
+    amountUnits = undefined
+  }
+  const exceeds =
+    amountUnits !== undefined &&
+    available !== undefined &&
+    amountUnits > available
+  const needsUnlock = mode === "unshield" && !isOnboarded
+  const canSubmit =
+    !!client && !busy && amountUnits !== undefined && !exceeds && !needsUnlock
+
+  const afterChange = () => {
+    refreshSodaBalances()
+    mutateBalancesForChain(token.chainId)
+  }
+
+  const onAmountChange = (raw: string) => {
+    const value = raw.replace(",", ".")
+    if (!AMOUNT_PATTERN.test(value)) return
+    const decimals = value.split(".")[1]
+    if (decimals && decimals.length > token.underlyingDecimals) return
+    setAmount(value)
+  }
+
+  /** Runs one action with a busy state; `pendingMessage` opens a toast the task finishes (errors finish it here). */
+  const run = async (
+    label: string,
+    pendingMessage: string | undefined,
+    task: (toastId: string | undefined) => Promise<void>,
+  ) => {
+    setBusy(true)
+    const toastId = pendingMessage
+      ? createToast({ message: pendingMessage, status: "pending" })
+      : undefined
+    try {
+      await task(toastId)
+    } catch (e) {
+      console.error(`Bubble: ${label} failed`, e)
+      const message = `${t.failure(label)}: ${errorMessage(e)}`
+      if (toastId) {
+        updateToast({ id: toastId, message, status: "error", autoClose: false })
+      } else {
+        createToast({ message, status: "error", autoClose: false })
+      }
+    } finally {
+      setStep(undefined)
+      setBusy(false)
+      afterChange()
+    }
+  }
+
+  const onUnlock = () =>
+    run(t.unlock, undefined, async () => {
+      await unlock()
+    })
+
+  const onSubmit = () => {
+    if (!client || amountUnits === undefined) return
+    const units = amountUnits
+    const formatted = formatTokenAmount(amount, displaySymbol)
+    if (mode === "shield") {
+      return run(t.shield, `${t.shield} ${formatted}`, async (toastId) => {
+        await client.shield(token, units, setStep)
+        if (toastId) {
+          updateToast({
+            id: toastId,
+            message: t.success(t.shield, formatted),
+            status: "success",
+            autoClose: true,
+          })
+        }
+        setAmount("")
+        onClose()
+      })
+    }
+
+    return run(t.unshield, `${t.unshield} ${formatted}`, async (toastId) => {
+      const result = await client.unshield(token, units, setStep)
+      const finish = (
+        message: string,
+        status: "success" | "pending" | "error",
+      ) => {
+        if (!toastId) return
+        updateToast({
+          id: toastId,
+          message,
+          status,
+          autoClose: status !== "error",
+        })
+      }
+      const remember = (unwrapRequestId: Hex) =>
+        addPendingUnwrap(token.chainId, client.account, {
+          confidential: token.confidential,
+          unwrapRequestId,
+          hash: result.hash,
+          createdAt: Date.now(),
+        })
+
+      switch (result.status) {
+        case "success":
+        case "claimed": {
+          const paid =
+            result.paidAmount !== null
+              ? formatTokenAmount(
+                  formatUnits(result.paidAmount, token.underlyingDecimals),
+                  displaySymbol,
+                )
+              : formatted
+          finish(t.success(t.unshield, paid), "success")
+          setAmount("")
+          onClose()
+          break
+        }
+        case "parked":
+          if (result.unwrapRequestId) remember(result.unwrapRequestId)
+          finish(t.unshieldParked, "pending")
+          break
+        case "timeout":
+          if (result.unwrapRequestId) remember(result.unwrapRequestId)
+          finish(t.unshieldPending, "pending")
+          setAmount("")
+          break
+        case "failed":
+          finish(`${t.failure(t.unshield)}: ${t.insufficientBalance}`, "error")
+          break
+      }
+    })
+  }
+
+  const onClaim = (unwrapRequestId: Hex) =>
+    run(t.claim, undefined, async () => {
+      if (!client) return
+      if (!(await client.canClaimUnwrapped(token, unwrapRequestId))) {
+        createToast({
+          message: t.claimNotReady,
+          status: "error",
+          autoClose: true,
+        })
+        return
+      }
+      await client.claimUnwrapped(token, unwrapRequestId, setStep)
+      removePendingUnwrap(token.chainId, client.account, unwrapRequestId)
+      createToast({
+        message: t.claimSuccess(displaySymbol),
+        status: "success",
+        autoClose: true,
+      })
+    })
+
+  const title =
+    mode === "shield"
+      ? t.shieldTitle(displaySymbol)
+      : t.unshieldTitle(displaySymbol)
+
+  return (
+    <Drawer open={open} onClose={busy ? () => {} : onClose}>
+      <Box vertical gap="default">
+        <Text style="20-600" align="center">
+          {title}
+        </Text>
+
+        <div className={styles.tabs} role="tablist">
+          {(["shield", "unshield"] as const).map((m) => (
+            <button
+              key={m}
+              type="button"
+              role="tab"
+              aria-selected={mode === m}
+              className={`${styles.tab} ${mode === m ? styles.tabActive : ""}`}
+              disabled={busy}
+              onClick={() => {
+                setMode(m)
+                setAmount("")
+              }}
+            >
+              {m === "shield" ? t.shield : t.unshield}
+            </button>
+          ))}
+        </div>
+
+        <Text style="12-400" color="text-secondary">
+          {mode === "shield" ? t.shieldDescription : t.unshieldDescription}
+        </Text>
+
+        {needsUnlock ? (
+          <Button
+            variant="solid"
+            full
+            icon="BsUnlockFill"
+            text={t.unlock}
+            loading={busy}
+            onClick={onUnlock}
+          />
+        ) : (
+          <>
+            <div className={styles.amountField}>
+              <input
+                className={styles.amountInput}
+                inputMode="decimal"
+                placeholder="0"
+                value={amount}
+                disabled={busy}
+                aria-label={title}
+                translate="no"
+                onChange={(e) => onAmountChange(e.currentTarget.value)}
+              />
+              <Text style="16-600" color="text-secondary" translate="no">
+                {displaySymbol}
+              </Text>
+              <Button
+                variant="pill"
+                text={t.max}
+                disabled={busy || !availableText || available === 0n}
+                onClick={() => availableText && setAmount(availableText)}
+              />
+            </div>
+
+            <Text
+              style="12-400"
+              color={exceeds ? "error" : "text-soft"}
+              translate="no"
+            >
+              {exceeds
+                ? t.insufficientBalance
+                : availableText !== undefined
+                  ? t.available(formatTokenAmount(availableText, displaySymbol))
+                  : "…"}
+            </Text>
+
+            <Button
+              variant="solid"
+              full
+              icon={mode === "shield" ? "BsShieldLock" : "BsUnlockFill"}
+              text={mode === "shield" ? t.shield : t.unshield}
+              loading={busy}
+              disabled={!canSubmit}
+              onClick={onSubmit}
+            />
+          </>
+        )}
+
+        {step && (
+          <Text style="12-400" color="text-secondary" align="center">
+            {step}…
+          </Text>
+        )}
+
+        {pending.length > 0 && (
+          <div className={styles.notice}>
+            <Icon name="BsInfoCircleFill" />
+            <Box vertical gap="small">
+              <Text style="12-600">{t.pendingClaims(pending.length)}</Text>
+              {pending.map((p) => (
+                <div key={p.unwrapRequestId} className={styles.pendingItem}>
+                  <a
+                    href={client?.explorerTxUrl(p.hash)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={styles.linkButton}
+                  >
+                    {`${p.hash.slice(0, 8)}…${p.hash.slice(-6)}`}
+                  </a>
+                  <Box width="content" gap="small">
+                    <button
+                      type="button"
+                      className={styles.linkButton}
+                      disabled={busy}
+                      onClick={() => onClaim(p.unwrapRequestId)}
+                    >
+                      {t.claim}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.linkButton}
+                      aria-label={t.cancel}
+                      disabled={busy}
+                      onClick={() =>
+                        client &&
+                        removePendingUnwrap(
+                          token.chainId,
+                          client.account,
+                          p.unwrapRequestId,
+                        )
+                      }
+                    >
+                      <Icon name="BsXCircle" />
+                    </button>
+                  </Box>
+                </div>
+              ))}
+            </Box>
+          </div>
+        )}
+
+        <Text style="12-400" color="text-tertiary" align="center">
+          {t.poweredBy}
+        </Text>
+      </Box>
+    </Drawer>
+  )
+}

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button, createToast, updateToast } from "ui"
+import { useSnapshot } from "valtio"
 
 import { normalizeEvmAddress } from "ethers-utils"
 import { AnalyticsEventTypes } from "@/analytics/types"
@@ -29,6 +30,7 @@ import {
   openSendDialog,
   SendConfirmDialog,
 } from "../components/SendConfirmDialog/SendConfirmDialog"
+import { privateSendProgress } from "../hooks/evmTransaction"
 import { resetFormData, useFormSnapshot } from "../hooks/form"
 import { useSelectedTokens } from "../hooks/transaction"
 import { BTCDialogDetails } from "./SendConfirmDialog/BTCDialogDetails"
@@ -43,8 +45,13 @@ export function SendReview() {
   const gotoHome = useRouteTransition(`/${locale}`)
 
   const useFormSnap = useFormSnapshot()
-  const { amountInCrypto, amountInSelectedCurrency, toAddress, show } =
-    useFormSnap
+  const {
+    amountInCrypto,
+    amountInSelectedCurrency,
+    toAddress,
+    show,
+    isPrivate,
+  } = useFormSnap
 
   const selectedCurrency = useSelectedCurrency()
 
@@ -54,6 +61,21 @@ export function SendReview() {
 
   const [isSending, setIsSending] = useState(false)
   const [isValid, setIsValid] = useState(false)
+
+  // Private (Bubble) sends run several steps (unlock, auto-shield, encrypt, transfer): show the current one.
+  const { step: privateStep } = useSnapshot(privateSendProgress)
+  const pendingToast = useRef<{ id: string; message: string }>(undefined)
+  useEffect(() => {
+    const toast = pendingToast.current
+    if (!toast) return
+    updateToast({
+      id: toast.id,
+      message: privateStep
+        ? `${toast.message} · ${privateStep}`
+        : toast.message,
+      status: "pending",
+    })
+  }, [privateStep])
 
   //TODO : Refactor later, this is a bit ugly but made like this to avoid changing EVM handling too much
   const submitTransaction = useRef<() => Promise<unknown>>(async () => {})
@@ -81,14 +103,14 @@ export function SendReview() {
       amountInCrypto,
       selectedToken.symbol,
     )
-    const toastId = createToast({
-      message: `${sendTranslations.sending} ${formattedAmount}`,
-      status: "pending",
-    })
+    const pendingMessage = `${sendTranslations.sending} ${formattedAmount}`
+    const toastId = createToast({ message: pendingMessage, status: "pending" })
+    pendingToast.current = { id: toastId, message: pendingMessage }
     setIsSending(true)
     submitTransaction
       .current()
       .then(() => {
+        pendingToast.current = undefined
         const tokenAmount = Number(amountInCrypto)
         const usdAmount =
           Number(amountInSelectedCurrency) * selectedCurrency.usdExchangeRate
@@ -113,6 +135,7 @@ export function SendReview() {
         resetFormData()
       })
       .catch((error) => {
+        pendingToast.current = undefined
         captureEvent({
           type: AnalyticsEventTypes.SendFailed,
           chainId: selectedToken.chainId,
@@ -124,13 +147,18 @@ export function SendReview() {
         const msg = `${sendTranslations.sendFailure} ${formattedAmount}`
         updateToast({
           id: toastId,
-          message: msg,
+          // Private sends fail for specific, actionable reasons (e.g. balance did not cover the transfer).
+          message:
+            isPrivate && error instanceof Error
+              ? `${msg}: ${error.message}`
+              : msg,
           status: "error",
           autoClose: false,
         })
         console.error(msg, error)
       })
       .finally(() => {
+        pendingToast.current = undefined
         setSubmitTransaction(async () => {})
         setIsSending(false)
       })

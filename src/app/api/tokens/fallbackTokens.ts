@@ -180,6 +180,39 @@ const celoFallbackTokens = new NormalizedAddressMap("EVM", [
         "https://raw.githubusercontent.com/ubeswap/default-token-list/master/assets/asset_cEUR.png",
     },
   ],
+  // Public ERC-20s that Soda Labs Bubble wraps as ERC-7984 confidential tokens (see src/lib/soda/config.ts).
+  [
+    "0xcebA9300f2b948710d2653dD7B07f33A8B32118C",
+    {
+      symbol: "USDC",
+      name: "USDC",
+      decimals: 6,
+    },
+  ],
+  [
+    "0x48065fbBE25f71C9282ddf5e1cD6D6A887483D5e",
+    {
+      symbol: "USD₮",
+      name: "Tether USD",
+      decimals: 6,
+    },
+  ],
+  [
+    "0xD221812de1BD094f35587EE8E174B07B6167D9Af",
+    {
+      symbol: "WETH",
+      name: "Wrapped Ether",
+      decimals: 18,
+    },
+  ],
+  [
+    "0x8aC2901Dd8A1F17a1A4768A6bA4C3751e3995B2D",
+    {
+      symbol: "WBTC",
+      name: "Wrapped BTC",
+      decimals: 8,
+    },
+  ],
   [
     "0x27cd006548dF7C8c8e9fdc4A67fa05C2E3CA5CF9",
     {

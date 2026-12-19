@@ -11,6 +11,7 @@ import { isDeltaMobile } from "@/utils/getClientEnvironment"
 import { postMessageToReactNative } from "@/utils/messageReactNative"
 
 import { useDefaultLoginMethod } from "../useDefaultLoginMethod"
+import { LocalWalletLogin } from "./LocalWalletLogin"
 import {
   FacebookLoginButton,
   GoogleLoginButton,
@@ -127,6 +128,13 @@ export default function LoginDefault() {
                   onClick={() => setShowOthers(true)}
                 />
               </div>
+            )}
+
+            {/* Client-side wallet import / creation (no OAuth needed) */}
+            {config.enabledLoginOptions.localWallet && (
+              <LocalWalletLogin
+                showDivider={btns.some((btn) => btn.isEnabled)}
+              />
             )}
           </div>
         </div>

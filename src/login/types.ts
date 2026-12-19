@@ -70,4 +70,9 @@ type IBrowserSession = {
 type IPrivateKeySession = {
   type: "PRIVATE_KEY"
   masterSeed: string
+  /**
+   * Imported/created local wallets pin the EVM signer to this exact key (hex) instead of deriving it from
+   * `masterSeed`, so the EVM address matches the imported key or seed phrase.
+   */
+  evmPrivateKey?: string
 }

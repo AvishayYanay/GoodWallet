@@ -14,4 +14,6 @@ export type Tx = {
   tokenAddress: string
   method?: string
   txDirection: TxDirection
+  /** Bubble ERC-7984 confidential transfer: the amount is encrypted on-chain. */
+  isPrivate?: boolean
 }

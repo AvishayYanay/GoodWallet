@@ -18,6 +18,7 @@ import {
   XRP_CHAIN_ID,
   XRP_TESTNET_CHAIN_ID,
 } from "@/chain/chain-ids"
+import { DEFAULT_CELO_RPC_URL } from "@/chain/rpc-defaults"
 import type { INVITEABLE_CHAIN_ID } from "@/gooddollar/stores/inviteCodeStore"
 import type { TorusConfig } from "@/login/torus"
 
@@ -60,7 +61,23 @@ type EnabledLoginOptions = {
     userName: string
     profileImage: string
   }
+  /** Client-side "Import wallet" / "Create fresh wallet" (no OAuth needed). */
+  localWallet: boolean
 }
+
+const isOAuthConfigured =
+  !!process.env.NEXT_PUBLIC_WEB3AUTH_CLIENTID &&
+  (process.env.NEXT_PUBLIC_LOGIN_GOOGLE_ENABLED === "true" ||
+    process.env.NEXT_PUBLIC_LOGIN_FACEBOOK_ENABLED === "true" ||
+    process.env.NEXT_PUBLIC_LOGIN_PWLESS_ENABLED === "true")
+
+// Explicit "true"/"false" wins. Otherwise on for Vercel preview deployments and for deployments without Web3Auth
+// OAuth (e.g. a standalone fork), so the wallet is usable there.
+const localWalletSetting = process.env.NEXT_PUBLIC_LOGIN_LOCAL_WALLET_ENABLED
+const localWalletEnabled =
+  localWalletSetting === "true" ||
+  (localWalletSetting !== "false" &&
+    (process.env.NEXT_PUBLIC_VERCEL_ENV === "preview" || !isOAuthConfigured))
 
 const enabledLoginOptions: EnabledLoginOptions = {
   google: process.env.NEXT_PUBLIC_LOGIN_GOOGLE_ENABLED === "true",
@@ -72,6 +89,7 @@ const enabledLoginOptions: EnabledLoginOptions = {
     profileImage: process.env.NEXT_PUBLIC_TEST_LOGIN_PROFILE_IMAGE as string,
     enabled: process.env.NEXT_PUBLIC_TEST_LOGIN_ENABLED === "true",
   },
+  localWallet: localWalletEnabled,
 }
 
 const includeTestnetTokens =
@@ -113,7 +131,8 @@ const rpcUrls: RpcUrls = {
   [String(ETHEREUM_CHAIN_ID)]: process.env
     .NEXT_PUBLIC_ETHEREUM_RPC_URL as string,
   [String(FUSE_CHAIN_ID)]: process.env.NEXT_PUBLIC_FUSE_RPC_URL as string,
-  [String(CELO_CHAIN_ID)]: process.env.NEXT_PUBLIC_CELO_RPC_URL as string,
+  [String(CELO_CHAIN_ID)]:
+    process.env.NEXT_PUBLIC_CELO_RPC_URL || DEFAULT_CELO_RPC_URL,
   [String(SEPOLIA_CHAIN_ID)]: process.env.NEXT_PUBLIC_SEPOLIA_RPC_URL as string,
   [String(HOODI_CHAIN_ID)]: process.env.NEXT_PUBLIC_HOODI_RPC_URL as string,
   [String(POLYGON_CHAIN_ID)]: process.env.NEXT_PUBLIC_POLYGON_RPC_URL as string,
@@ -184,6 +203,10 @@ const amplitudeConfig = {
   apiKey: process.env.NEXT_PUBLIC_AMPLITUDE_API_KEY,
 }
 
+const googleAnalyticsConfig = {
+  measurementId: process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID,
+}
+
 type VercelConfig = {
   commitSha: string | undefined
 }
@@ -225,6 +248,7 @@ export const config = Object.freeze({
   g$claim,
   sentryConfig,
   amplitudeConfig,
+  googleAnalyticsConfig,
   solanaRpcsUrls,
   primayInviteChainId,
   xrpRpcUrls,

@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { parseUnits } from "ethers/utils"
+import { formatUnits, parseUnits } from "ethers/utils"
 import useSWRImmutable from "swr/immutable"
 import { useSnapshot } from "valtio"
 import { xrpToDrops } from "xrpl"
@@ -23,9 +23,12 @@ import {
   ZERO_ADDRESS,
 } from "@/ethers-utils"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
+import { FALLBACK_GAS } from "@/lib/soda/client"
+import { findBubbleToken } from "@/lib/soda/config"
+import { useSodaTokenBalance } from "@/lib/soda/useSodaBalances"
 import { sessionState } from "@/login/context/SessionContext/storage"
 import { useSelectedCurrency } from "@/stores/currencyStore"
-import type { TokenIdentifier } from "@/tokens/types"
+import type { TokenBalance, TokenIdentifier } from "@/tokens/types"
 
 import { DECIMALS_FOR_FIAT_DISPLAY } from "../constants"
 import {
@@ -64,11 +67,16 @@ const getEVMGasLimit = async (
 
 export const useSelectedTokens = () => {
   const { tokenId } = useFormSnapshot()
-  const { balances, tokens, isLoading, isValidating, error } =
+  const { balances, prices, tokens, isLoading, isValidating, error } =
     useTokenBalances()
 
   const selectedToken = tokenId && tokens?.getBy(tokenId)
-  const selectedTokenBalance = tokenId && balances?.byChain.getBy(tokenId)
+  const selectedTokenBalance =
+    tokenId &&
+    (balances?.byChain.getBy(tokenId) ??
+      (balances
+        ? zeroBubbleBalance(selectedToken, prices?.getBy(tokenId))
+        : undefined))
 
   const selectedNativeToken = tokenId && tokens?.getNativeBy(tokenId)
   const selectedNativeTokenBalance =
@@ -91,6 +99,26 @@ export const useSelectedTokens = () => {
   }
 }
 
+/**
+ * Balances only list tokens the wallet holds publicly. A Bubble token can be held only privately (0 public), and a
+ * private send of it is still possible, so it gets an explicit zero public balance instead of none.
+ */
+const zeroBubbleBalance = (
+  token: TokenIdentifier | undefined,
+  priceUSD: string | undefined,
+): TokenBalance | undefined => {
+  if (!token || !findBubbleToken(token.chainId, token.address)) return undefined
+  const base = {
+    chainId: token.chainId,
+    address: token.address,
+    amount: "0",
+    isEqual: token.isEqual,
+  }
+  return priceUSD
+    ? { ...base, hasValue: true, priceUSD, usdValue: "0" }
+    : { ...base, hasValue: false }
+}
+
 export const useAmountUnits = () => {
   const { selectedToken } = useSelectedTokens()
   const { amountInCrypto } = useFormSnapshot()
@@ -100,6 +128,41 @@ export const useAmountUnits = () => {
   }
 
   return parseUnits(amountInCrypto, selectedToken.decimals)
+}
+
+/**
+ * Bubble private-send state for the selected token. `isPrivateActive` is true only when the user turned on
+ * "Send privately" and the token is a supported Celo Bubble token.
+ */
+export const usePrivateSendState = () => {
+  const { isPrivate } = useFormSnapshot()
+  const { selectedToken, selectedTokenBalance } = useSelectedTokens()
+  const bubbleToken = findBubbleToken(
+    selectedToken?.chainId,
+    selectedToken?.address,
+  )
+  const soda = useSodaTokenBalance(bubbleToken ? selectedToken : undefined)
+
+  const publicUnits =
+    soda.balance?.publicBalance ??
+    (selectedToken && selectedTokenBalance
+      ? parseUnits(selectedTokenBalance.amount, selectedToken.decimals)
+      : undefined)
+  const privateUnits = soda.balance?.privateBalance ?? null
+
+  return {
+    isSupported: !!bubbleToken,
+    isPrivateActive: !!bubbleToken && isPrivate,
+    bubbleToken,
+    publicUnits,
+    privateUnits,
+    /** Public + private: what a private send can cover thanks to inline auto-shield. */
+    spendableUnits:
+      publicUnits !== undefined
+        ? publicUnits + (privateUnits ?? 0n)
+        : undefined,
+    soda,
+  }
 }
 
 export const useAmountLimits = () => {
@@ -114,6 +177,7 @@ export const useAmountLimits = () => {
   const selectedCurrency = useSelectedCurrency()
 
   const addresses = useSnapshot(sessionState).addresses
+  const { isPrivateActive, spendableUnits } = usePrivateSendState()
 
   const { data: networkCostNativeUnits, error } = useSWRImmutable(
     selectedToken && isSelectedTokenERC20 !== undefined && addresses
@@ -121,10 +185,16 @@ export const useAmountLimits = () => {
           selectedToken,
           isSelectedTokenERC20,
           addresses,
+          isPrivateActive,
           "estimateNetworkFeeForSend",
         ]
       : null,
-    async ([selectedToken, isSelectedTokenERC20, addresses]) => {
+    async ([
+      selectedToken,
+      isSelectedTokenERC20,
+      addresses,
+      isPrivateActive,
+    ]) => {
       const chainUtils = getChainProvider(selectedToken.chainId)
       switch (chainUtils.family) {
         case BITCOIN_FAMILY:
@@ -152,6 +222,12 @@ export const useAmountLimits = () => {
             broadcastOptions.type === 0
               ? broadcastOptions.gasPrice
               : broadcastOptions.maxFeePerGas
+
+          if (isPrivateActive) {
+            // Minimum for any private send (already-shielded balance); the per-amount
+            // auto-shield cost is checked in useGasCosts.
+            return gasPrice * FALLBACK_GAS.confidentialTransfer
+          }
 
           const evmAddress = addresses.get("EVM") ?? ZERO_ADDRESS
           const gasLimit = await getEVMGasLimit(
@@ -222,7 +298,10 @@ export const useAmountLimits = () => {
   }
 
   let maxAmount = selectedTokenBalance.amount
-  if (!isSelectedTokenERC20 && networkCostNativeUnits !== undefined) {
+  if (isPrivateActive && spendableUnits !== undefined) {
+    // Inline auto-shield covers any shortfall of the private balance from the public one.
+    maxAmount = formatUnits(spendableUnits, selectedToken.decimals)
+  } else if (!isSelectedTokenERC20 && networkCostNativeUnits !== undefined) {
     maxAmount = parseAmount(selectedTokenBalance.amount)
       .sub(parseAmount(networkCostNativeUnits, selectedNativeToken.decimals))
       .toString()
