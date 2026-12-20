@@ -293,13 +293,13 @@ export const BubbleShieldDrawer = ({
           </div>
         )}
 
-        <div className={styles.tabs} role="tablist">
+        {/* Segmented control: two toggle buttons (aria-pressed). The previous role="tab" buttons had no tabpanel. */}
+        <div className={styles.tabs} role="group" aria-label={t.shieldUnshield}>
           {(["shield", "unshield"] as const).map((m) => (
             <button
               key={m}
               type="button"
-              role="tab"
-              aria-selected={mode === m}
+              aria-pressed={mode === m}
               className={`${styles.tab} ${mode === m ? styles.tabActive : ""}`}
               disabled={busy}
               onClick={() => {
@@ -307,6 +307,10 @@ export const BubbleShieldDrawer = ({
                 setAmount("")
               }}
             >
+              <Icon
+                name={m === "shield" ? "BsShieldLock" : "BsUnlockFill"}
+                size="small"
+              />
               {m === "shield" ? t.shield : t.unshield}
             </button>
           ))}
@@ -342,16 +346,18 @@ export const BubbleShieldDrawer = ({
                 translate="no"
                 onChange={(e) => onAmountChange(e.currentTarget.value)}
               />
-              <Text style="16-600" color="text-secondary" translate="no">
+              <span className={styles.amountSymbol} translate="no">
                 {displaySymbol}
-              </Text>
-              <Button
-                variant="pill"
-                // The available amount lives on the pill itself; the symbol sits right beside it.
-                text={formatMaxLabel(t.max, availableText)}
-                disabled={busy || !availableText || available === 0n}
-                onClick={() => availableText && setAmount(availableText)}
-              />
+              </span>
+              <span className={styles.maxSlot}>
+                <Button
+                  variant="pill"
+                  // The available amount lives on the pill itself; the symbol sits right beside it.
+                  text={formatMaxLabel(t.max, availableText)}
+                  disabled={busy || !availableText || available === 0n}
+                  onClick={() => availableText && setAmount(availableText)}
+                />
+              </span>
             </div>
 
             {exceeds && (

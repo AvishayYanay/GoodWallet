@@ -17,9 +17,14 @@ import {
   sendTx,
   ZERO_ADDRESS,
 } from "ethers-utils"
+import { getViemClient } from "@/chain/provider/EVM/viemClients"
 import { getChainProvider } from "@/chain/provider/provider"
 import { TxDirection } from "@/hooks/useLedger/types"
 import type { PrivateSendPlan } from "@/lib/soda/client"
+import {
+  DEFAULT_PRIVATE_SEND_STEPS,
+  requiredNativeBalance,
+} from "@/lib/soda/fees"
 import { useBubbleKeysVersion } from "@/lib/soda/useSodaBalances"
 import { useSessionContext } from "@/login"
 import { activityHistoryStore } from "@/stores/transactionHistoryStore"
@@ -110,6 +115,20 @@ export const useBroadcastOptions = () => {
   return useEstimateTypeAndFees(selectedChainId)
 }
 
+/**
+ * The node's `eth_gasPrice` (base fee + suggested tip) for the selected chain: what a transaction actually pays per
+ * gas, used to price the fee preview. `maxFeePerGas` stays the bound for balance checks.
+ */
+export const useNetworkGasPrice = (enabled = true) => {
+  const { tokenId } = useFormSnapshot()
+  const chainId = tokenId?.chainId
+  return useSWRImmutable(
+    enabled && chainId ? [chainId, "networkGasPrice"] : null,
+    ([chainId]) => getViemClient(chainId).getGasPrice(),
+    { refreshInterval: 10000, keepPreviousData: true },
+  )
+}
+
 const useGasLimit = () => {
   const { isSelectedTokenERC20 } = useSelectedTokens()
   const { data: broadcastRequest } = useBroadcastRequest()
@@ -145,6 +164,8 @@ export const useGasCosts = () => {
       : broadcastOptions.maxFeePerGas)
 
   const { data: gasLimit } = useGasLimit()
+  const { isPrivateActive } = usePrivateSendState()
+  const { data: privatePlan } = usePrivateSendPlan()
   const {
     selectedToken,
     selectedNativeToken,
@@ -162,7 +183,14 @@ export const useGasCosts = () => {
     return
   }
 
-  const maxGasCost = gasLimit * maxFeePerGas
+  // A private send is several transactions, each refunded what it does not use: it needs the largest
+  // "spent so far + next step's limit" (see requiredNativeBalance), not the sum of every limit at the max fee.
+  const maxGasCost = isPrivateActive
+    ? requiredNativeBalance(
+        privatePlan?.steps ?? DEFAULT_PRIVATE_SEND_STEPS,
+        maxFeePerGas,
+      )
+    : gasLimit * maxFeePerGas
 
   const nativeTokenBalanceUnits = parseUnits(
     selectedNativeTokenBalance?.amount ?? "0",

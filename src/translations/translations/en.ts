@@ -216,6 +216,8 @@ const en: TypedTranslations = {
     manageUnavailable:
       "Your wallet is not ready yet. Log in again to manage your private balance.",
     manageTokenLabel: "Token to manage",
+    manageHintLocked: "Unlock to see your private tokens",
+    manageHintUnlocked: "Shield or unshield your tokens",
     privateSend: {
       // Step 1: Send form
       publicLabel: "Public",
@@ -289,13 +291,17 @@ const en: TypedTranslations = {
       statusPreparing: "Preparing…",
       statusSigning: "Signing…",
       statusConfirming: "Confirming on the network…",
+      statusVerifying: "Confirmed · verifying the private amount…",
       statusDone: "Done",
       statusUpNext: "Up next",
+      statusInProgress: "In progress",
+      statusFailed: "Failed",
       failedTitle: "Private send didn't go through",
       retry: "Retry",
       // Step 4: Receipt
       sentPrivately: "Sent privately",
       whatHappened: "What happened",
+      networkFeePaid: "Network fee paid",
       done: "Done",
       viewOnExplorer: "View on explorer",
     },
@@ -349,6 +355,8 @@ const en: TypedTranslations = {
       pendingTx:
         "Another transaction is still being processed. Wait a moment and try again.",
       reverted: "The network rejected this transaction. Nothing was sent.",
+      confirmationTimeout:
+        "Your transaction was sent but is taking longer than usual to confirm. Check the explorer before trying again.",
       unknown: "Something went wrong. Please try again.",
     },
   },

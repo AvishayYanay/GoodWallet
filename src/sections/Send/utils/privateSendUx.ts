@@ -274,6 +274,7 @@ export type TxErrorKind =
   | "network"
   | "pendingTx"
   | "reverted"
+  | "confirmationTimeout"
   | "unknown"
 
 export type TxErrorMessages = {
@@ -282,6 +283,8 @@ export type TxErrorMessages = {
   network: string
   pendingTx: string
   reverted: string
+  /** The transaction was broadcast but not confirmed in time (falls back to `network`). */
+  confirmationTimeout?: string
   unknown: string
 }
 
@@ -336,6 +339,10 @@ const NETWORK_PATTERNS = [
   /ECONN(RESET|REFUSED)/,
   /HTTP request failed/i,
 ]
+const CONFIRMATION_TIMEOUT_PATTERNS = [
+  /WaitForTransactionReceiptTimeoutError/,
+  /timed out while waiting for transaction/i,
+]
 const REVERTED_PATTERNS = [
   /\bCALL_EXCEPTION\b/,
   /execution reverted/i,
@@ -352,6 +359,9 @@ export const classifyTxError = (error: unknown): TxErrorKind => {
   if (matchesAny(texts, REJECTED_PATTERNS)) return "rejected"
   if (matchesAny(texts, PENDING_TX_PATTERNS)) return "pendingTx"
   if (matchesAny(texts, REVERTED_PATTERNS)) return "reverted"
+  if (matchesAny(texts, CONFIRMATION_TIMEOUT_PATTERNS)) {
+    return "confirmationTimeout"
+  }
   if (matchesAny(texts, NETWORK_PATTERNS)) return "network"
   return "unknown"
 }
@@ -396,6 +406,11 @@ export const toFriendlyTxError = (
   switch (kind) {
     case "insufficientGas":
       return { kind, message: messages.insufficientGas(nativeSymbol) }
+    case "confirmationTimeout":
+      return {
+        kind,
+        message: messages.confirmationTimeout ?? messages.network,
+      }
     case "unknown": {
       const own = getOwnMessage(error)
       return {

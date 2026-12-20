@@ -8,20 +8,22 @@ import {
   getDefaultManageBubbleToken,
   getManageableBubbleTokens,
 } from "@/lib/soda/manageTokens"
-import { useSodaClient } from "@/lib/soda/useSodaBalances"
+import { useIsBubbleOnboarded, useSodaClient } from "@/lib/soda/useSodaBalances"
 import { useTranslation } from "@/translations"
 
 import styles from "./Bubble.module.css"
 import { BubbleShieldDrawer } from "./BubbleShieldDrawer"
 
 /**
- * "⚙ Manage private balance ›": opens the manual Shield / Unshield drawer. Visible whether or not the private balance
+ * "Manage private balance ›": opens the manual Shield / Unshield drawer. Visible whether or not the private balance
  * is unlocked (the drawer unlocks through `useBubbleUnlock` when it needs to).
  *
  * - With `token`, the drawer manages that token only (Send, once a Bubble token is selected).
  * - Without it, the drawer opens on G$ on Celo and, when several Bubble tokens are supported, lets the user pick.
  *
- * `variant="row"` is the borderless row inside a card below a hairline; `variant="card"` is a standalone tinted pill.
+ * `variant="row"` is the borderless ⚙ row inside a card below a hairline; `variant="card"` is the standalone
+ * Portfolio card: shield tile, a second line that says what tapping does, and a "Locked" status while the private
+ * balance is not unlocked (private-only tokens cannot be listed until then).
  * While the wallet signer is not ready the button is disabled with a one-line explanation (never a silent no-op).
  */
 export const ManagePrivateBalanceButton = ({
@@ -41,12 +43,14 @@ export const ManagePrivateBalanceButton = ({
   )
   const token = fixedToken ?? pickedToken
   const client = useSodaClient(token?.chainId)
+  const isOnboarded = useIsBubbleOnboarded(client)
   const hintId = useId()
 
   if (!token) return null
 
   const notReady = !client
-  const variantClass = variant === "card" ? styles.manageCard : styles.manageRow
+  const isCard = variant === "card"
+  const variantClass = isCard ? styles.manageCard : styles.manageRow
 
   return (
     <div className={styles.manageWrap}>
@@ -62,10 +66,32 @@ export const ManagePrivateBalanceButton = ({
           setOpen(true)
         }}
       >
-        <span className={styles.manageGear}>
-          <Icon name="BsGearFill" size="small" />
-        </span>
-        <span className={styles.manageLabel}>{t.privateSend.manage}</span>
+        {isCard ? (
+          <>
+            <span className={styles.manageTile} aria-hidden>
+              <Icon name="BsShieldLock" />
+            </span>
+            <span className={styles.manageText}>
+              <span className={styles.manageLabel}>{t.privateSend.manage}</span>
+              <span className={styles.manageSub}>
+                {isOnboarded ? t.manageHintUnlocked : t.manageHintLocked}
+              </span>
+            </span>
+            {!isOnboarded && !notReady && (
+              <span className={styles.manageStatus}>
+                <Icon name="BsLockFill" size="small" />
+                {t.locked}
+              </span>
+            )}
+          </>
+        ) : (
+          <>
+            <span className={styles.manageGear} aria-hidden>
+              <Icon name="BsGearFill" size="small" />
+            </span>
+            <span className={styles.manageLabel}>{t.privateSend.manage}</span>
+          </>
+        )}
         <span className={styles.manageChevron} aria-hidden>
           <Icon name="BsChevronRight" size="small" />
         </span>

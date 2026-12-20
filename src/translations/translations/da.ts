@@ -217,6 +217,8 @@ const da: TypedTranslations = {
     manageUnavailable:
       "Din wallet er ikke klar endnu. Log ind igen for at administrere din private saldo.",
     manageTokenLabel: "Token der skal administreres",
+    manageHintLocked: "Lås op for at se dine private tokens",
+    manageHintUnlocked: "Beskyt eller frigiv dine tokens",
     privateSend: {
       // Trin 1: Send-formular
       publicLabel: "Offentlig",
@@ -290,13 +292,17 @@ const da: TypedTranslations = {
       statusPreparing: "Forbereder…",
       statusSigning: "Underskriver…",
       statusConfirming: "Bekræftes på netværket…",
+      statusVerifying: "Bekræftet · det private beløb kontrolleres…",
       statusDone: "Færdig",
       statusUpNext: "Næste",
+      statusInProgress: "I gang",
+      statusFailed: "Fejlede",
       failedTitle: "Den private afsendelse gik ikke igennem",
       retry: "Prøv igen",
       // Trin 4: Kvittering
       sentPrivately: "Sendt privat",
       whatHappened: "Hvad skete der",
+      networkFeePaid: "Betalt netværksgebyr",
       done: "Færdig",
       viewOnExplorer: "Se i explorer",
     },
@@ -349,6 +355,8 @@ const da: TypedTranslations = {
       pendingTx:
         "En anden transaktion behandles stadig. Vent et øjeblik og prøv igen.",
       reverted: "Netværket afviste transaktionen. Intet blev sendt.",
+      confirmationTimeout:
+        "Din transaktion er sendt, men bekræftelsen tager længere tid end normalt. Tjek explorer, før du prøver igen.",
       unknown: "Noget gik galt. Prøv venligst igen.",
     },
   },

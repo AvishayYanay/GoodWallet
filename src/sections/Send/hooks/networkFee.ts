@@ -7,10 +7,19 @@ import {
   formatTokenPrice,
 } from "@/components/Utils/tokenFormat"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
-import { FALLBACK_GAS } from "@/lib/soda/client"
+import {
+  DEFAULT_PRIVATE_SEND_STEPS,
+  effectiveGasPrice,
+  expectedNetworkFee,
+  requiredNativeBalance,
+} from "@/lib/soda/fees"
 import { useSelectedCurrency } from "@/stores/currencyStore"
 
-import { useBroadcastOptions, usePrivateSendPlan } from "./evmTransaction"
+import {
+  useBroadcastOptions,
+  useNetworkGasPrice,
+  usePrivateSendPlan,
+} from "./evmTransaction"
 import {
   useAmountLimits,
   usePrivateSendState,
@@ -22,8 +31,11 @@ export const DEFAULT_FEE_HINT = "$0.01"
 
 /**
  * Network fee + low-gas state for the Send form, computed without simulating the public transfer on every
- * keystroke: a private send prices its Bubble plan (approve + wrap + transfer gas), a public send relies on the
- * fee check `useAmountLimits` already runs.
+ * keystroke. A private send prices its Bubble plan:
+ * - the fee shown is the expected gas of each step (approve / shield / transfer) at the network's current gas price;
+ * - "low gas" compares the native balance with what broadcasting the steps in order really requires (see
+ *   `requiredNativeBalance`), never with the sum of every step's worst-case limit at the max fee.
+ * A public send relies on the fee check `useAmountLimits` already runs.
  */
 export const useNetworkFee = () => {
   const {
@@ -38,6 +50,7 @@ export const useNetworkFee = () => {
   const { isPrivateActive } = usePrivateSendState()
   const { data: privatePlan } = usePrivateSendPlan()
   const { data: broadcastOptions } = useBroadcastOptions()
+  const { data: networkGasPrice } = useNetworkGasPrice(isPrivateActive)
 
   const isEvm =
     !!selectedToken &&
@@ -51,6 +64,7 @@ export const useNetworkFee = () => {
       nativeSymbol,
       feeText: undefined,
       feeHint: DEFAULT_FEE_HINT,
+      neededHint: undefined,
     }
   }
 
@@ -64,12 +78,19 @@ export const useNetworkFee = () => {
     (broadcastOptions.type === 0
       ? broadcastOptions.gasPrice
       : broadcastOptions.maxFeePerGas)
-  const requiredGas = isPrivateActive
-    ? (privatePlan?.totalGas ?? FALLBACK_GAS.confidentialTransfer)
+  const steps = isPrivateActive
+    ? (privatePlan?.steps ?? DEFAULT_PRIVATE_SEND_STEPS)
     : undefined
-  const maxGasCost =
-    requiredGas !== undefined && maxFeePerGas !== undefined
-      ? requiredGas * maxFeePerGas
+  const expectedFee =
+    steps && maxFeePerGas !== undefined
+      ? expectedNetworkFee(
+          steps,
+          effectiveGasPrice(maxFeePerGas, networkGasPrice),
+        )
+      : undefined
+  const requiredBalance =
+    steps && maxFeePerGas !== undefined
+      ? requiredNativeBalance(steps, maxFeePerGas)
       : undefined
 
   const hasPublicTokenBalance =
@@ -77,34 +98,45 @@ export const useNetworkFee = () => {
   const isLow =
     nativeUnits === 0n ||
     (isPrivateActive
-      ? maxGasCost !== undefined && nativeUnits < maxGasCost
+      ? requiredBalance !== undefined && nativeUnits < requiredBalance
       : !!amountLimits?.isGasInsufficient && hasPublicTokenBalance)
 
   const nativePriceUsd = prices?.getBy(selectedNativeToken)
-  const feeNative =
-    maxGasCost !== undefined
-      ? formatUnits(maxGasCost, selectedNativeToken.decimals)
+  const toFiatText = (units: bigint | undefined) => {
+    if (
+      units === undefined ||
+      nativePriceUsd === undefined ||
+      selectedCurrency.usdExchangeRate <= 0
+    ) {
+      return undefined
+    }
+    const usd =
+      Number(formatUnits(units, selectedNativeToken.decimals)) *
+      Number(nativePriceUsd)
+    return Number.isFinite(usd)
+      ? formatTokenPrice(usd, selectedCurrency)
       : undefined
-  const feeUsd =
-    feeNative !== undefined && nativePriceUsd !== undefined
-      ? Number(feeNative) * Number(nativePriceUsd)
-      : undefined
-  const feeFiatText =
-    feeUsd !== undefined && selectedCurrency.usdExchangeRate > 0
-      ? formatTokenPrice(feeUsd, selectedCurrency)
-      : undefined
+  }
+
+  const feeFiatText = toFiatText(expectedFee)
   const feeText =
-    feeNative !== undefined
-      ? `${formatTokenAmount(feeNative, nativeSymbol)}${feeFiatText ? ` (${feeFiatText})` : ""}`
+    expectedFee !== undefined
+      ? `≈ ${formatTokenAmount(formatUnits(expectedFee, selectedNativeToken.decimals), nativeSymbol)}${feeFiatText ? ` (${feeFiatText})` : ""}`
       : undefined
 
   return {
     isEvm,
     isLow,
     nativeSymbol,
-    /** Max fee of the private send, e.g. "0.05 CELO ($0.02)". */
+    /** Expected fee of the private send, e.g. "≈ 0.08 CELO ($0.03)". */
     feeText,
-    /** Fiat value of the max fee, or a conservative default. */
+    /** Fiat value of the expected fee, or a conservative default. */
     feeHint: feeFiatText ?? DEFAULT_FEE_HINT,
+    /** Fiat value of the native balance the private send needs to broadcast every step (for the low-gas banner). */
+    neededHint: toFiatText(requiredBalance),
+    /** Native units the private send needs to broadcast every step. */
+    requiredBalance,
+    /** Expected fee in native units. */
+    expectedFee,
   }
 }

@@ -517,6 +517,36 @@ describe("toFriendlyTxError", () => {
       ).message,
     ).toBe(txErrors.rejected)
   })
+
+  it("explains a receipt timeout as a still-pending transaction, not a dead network", () => {
+    // What viem's waitForTransactionReceipt throws after its timeout.
+    const timeout = Object.assign(
+      new Error(
+        `Timed out while waiting for transaction with hash "0x${"ab".repeat(32)}" to be confirmed.`,
+      ),
+      { name: "WaitForTransactionReceiptTimeoutError" },
+    )
+    expect(classifyTxError(timeout)).toBe("confirmationTimeout")
+    expect(toFriendlyTxError(timeout, txErrors, "CELO")).toEqual({
+      kind: "confirmationTimeout",
+      message: txErrors.confirmationTimeout,
+    })
+  })
+
+  it("falls back to the network message when no timeout copy is given", () => {
+    const { confirmationTimeout: _, ...withoutTimeout } = txErrors
+    expect(
+      toFriendlyTxError(
+        new Error("Timed out while waiting for transaction to be confirmed."),
+        withoutTimeout,
+        "CELO",
+      ).message,
+    ).toBe(txErrors.network)
+  })
+
+  it("still treats generic timeouts as network errors", () => {
+    expect(classifyTxError(new Error("request timed out"))).toBe("network")
+  })
 })
 
 describe("isHumanReadableMessage", () => {

@@ -31,7 +31,12 @@ export const TokenItemViewAlt = ({
       <div className="flex justify-between py-2">
         {/* left side */}
         <div className="flex items-center gap-3">
-          <TokenLogo address={address} chainId={chainId} alt={name} />
+          <TokenLogo
+            address={address}
+            chainId={chainId}
+            alt={name}
+            symbol={symbol}
+          />
 
           <div className="flex flex-col justify-items-end">
             <div className="flex flex-row items-center gap-2">

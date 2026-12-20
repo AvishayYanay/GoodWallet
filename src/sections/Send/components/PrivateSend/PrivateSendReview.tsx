@@ -42,7 +42,7 @@ import styles from "./PrivateSend.module.css"
 export const PrivateSendReview = () => {
   const t = useTranslation().translations.bubble.privateSend
   const { toAddress, toEns, amountInCrypto } = useFormSnapshot()
-  const { selectedToken } = useSelectedTokens()
+  const { selectedToken, selectedNativeToken } = useSelectedTokens()
   const { bubbleToken, soda, privateUnits } = usePrivateSendState()
   const { data: plan } = usePrivateSendPlan()
   const amountUnits = useAmountUnits()
@@ -122,6 +122,13 @@ export const PrivateSendReview = () => {
       fromText,
       networkName,
       feeText,
+      nativeDecimals: selectedNativeToken?.decimals ?? 18,
+      nativePriceUsd: (() => {
+        const price = selectedNativeToken
+          ? Number(prices?.getBy(selectedNativeToken))
+          : Number.NaN
+        return Number.isFinite(price) ? price : undefined
+      })(),
       plannedKinds: getPrivateSendStepKinds({ needsShield, needsApproval }),
     }
     void runPrivateSend(summary)
@@ -136,19 +143,6 @@ export const PrivateSendReview = () => {
       </div>
 
       <SendAmount inert />
-
-      <div className={styles.rows}>
-        <div className={styles.row}>
-          <Text style="14-600" color="text-secondary">
-            {t.to}
-          </Text>
-          <Text style="14-400" translate="no" className={styles.rowValue}>
-            {toEns
-              ? `${toEns} (${truncateString(toAddress, 6, 4)})`
-              : truncateString(toAddress, 8, 8)}
-          </Text>
-        </div>
-      </div>
 
       <div className={`${styles.card} ${styles.privacyCard}`}>
         <div className={styles.cardHeader}>
@@ -189,7 +183,7 @@ export const PrivateSendReview = () => {
 
         <ol className={styles.stepList}>
           {previewSteps.map((step, index) => (
-            <li key={step.kind} className={styles.stepItem}>
+            <li key={step.kind} className={styles.previewItem}>
               <span className={styles.stepNumber}>{index + 1}</span>
               <span className={styles.stepText}>
                 <Text style="14-600">{step.title}</Text>
@@ -218,7 +212,17 @@ export const PrivateSendReview = () => {
         )}
       </div>
 
-      <div className={`${styles.card} ${styles.rows}`}>
+      <div className={`${styles.card} ${styles.detailRows}`}>
+        <div className={styles.row}>
+          <Text style="14-600" color="text-secondary">
+            {t.to}
+          </Text>
+          <Text style="14-400" translate="no" className={styles.rowValue}>
+            {toEns
+              ? `${toEns} (${truncateString(toAddress, 6, 4)})`
+              : truncateString(toAddress, 8, 8)}
+          </Text>
+        </div>
         <div className={styles.row}>
           <Text style="14-600" color="text-secondary">
             {t.from}

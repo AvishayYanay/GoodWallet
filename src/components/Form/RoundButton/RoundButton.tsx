@@ -25,7 +25,8 @@ export const RoundButton = ({
       onClick={onClick}
     >
       <div className="rounded-full p-px gradient-background">
-        <div className="flex aspect-square w-14 h-14 p-4 rounded-full justify-center items-center bg-[var(--token-bg)] btn-circle relative">
+        {/* Explicit white: icons inherit it, so they never depend on the OS light/dark preference. */}
+        <div className="flex aspect-square w-14 h-14 p-4 rounded-full justify-center items-center bg-[var(--token-bg)] text-white btn-circle relative">
           {icon ? <Icon name={icon} size="big" color="white" /> : iconElement}
 
           {indicator === "connected" ? (

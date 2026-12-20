@@ -351,7 +351,7 @@
 /* ── Review / Progress / Receipt ────────────────────────────── */
 
 .screen {
-  gap: 14px;
+  gap: 16px;
   padding-top: 4px;
 }
 
@@ -374,9 +374,10 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   width: 100%;
-  padding: 12px 14px;
+  min-width: 0;
+  padding: 14px 16px;
   border-radius: 16px;
   background-color: var(--token-bg-raised);
   border: 1px solid var(--token-border);
@@ -417,19 +418,93 @@
   white-space: nowrap;
 }
 
+/* Reset the <ol> only. It must not zero a card's padding: `.card .stepList` on Progress used to lose its 14px
+   side padding (this rule came later), so the right-hand "Done" labels touched / clipped at the card border. */
 .stepList {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Progress: the list is the card itself; rows carry their own padding so the active row can be tinted. */
+.card.stepCard {
+  gap: 4px;
+  padding: 6px;
+}
+
+/* Receipt: the list sits in a padded card; bleed by the row padding so icons line up with the card title. */
+.receiptList {
+  margin: -4px -10px -6px;
+}
+
+/* Icon | text (shrinks, wraps) | status pill (never shrinks or clips). */
 .stepItem {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  transition: background-color var(--token-duration-fast, 0.15s)
+      var(--token-ease, ease),
+    border-color var(--token-duration-fast, 0.15s) var(--token-ease, ease);
+}
+
+.stepItemActive {
+  background-color: rgba(34, 211, 238, 0.07);
+  border-color: rgba(34, 211, 238, 0.3);
+}
+
+.stepItemFailed {
+  background-color: rgba(231, 52, 52, 0.06);
+  border-color: rgba(231, 52, 52, 0.3);
+}
+
+/* Review preview: numbered steps, no status column. */
+.previewItem {
   display: flex;
   align-items: flex-start;
   gap: 10px;
+}
+
+.statusPill {
+  justify-self: end;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 16px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+.pillDone {
+  background-color: rgba(110, 231, 183, 0.1);
+  border-color: rgba(110, 231, 183, 0.35);
+  color: var(--pv-green);
+}
+
+.pillActive {
+  background-color: var(--pv-cyan-tint);
+  border-color: var(--pv-cyan-border);
+  color: var(--pv-cyan-soft);
+}
+
+.pillFailed {
+  background-color: rgba(231, 52, 52, 0.12);
+  border-color: rgba(231, 52, 52, 0.4);
+  color: var(--pv-red);
+}
+
+.pillMuted {
+  background-color: var(--pv-slate-tint);
+  border-color: var(--pv-slate-border);
+  color: var(--text-secondary);
 }
 
 .stepNumber {
@@ -450,7 +525,9 @@
 .stepText {
   display: flex;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .note {
@@ -466,15 +543,33 @@
   gap: 8px;
 }
 
+/* Key-value rows separated by hairlines (Review details, Progress active step, Receipt). */
+.detailRows {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.detailRows > .row + .row {
+  padding-top: 10px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
 .row {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
+  min-width: 0;
+}
+
+.row > :first-child {
+  flex-shrink: 0;
 }
 
 .rowValue {
   min-width: 0;
+  justify-content: flex-end;
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -543,14 +638,104 @@
   color: var(--red, #e73434);
 }
 
-.stepStatus {
-  margin-left: auto;
-  flex-shrink: 0;
-  padding-left: 8px;
+/* Running step: cyan ring spinner over a soft pulse. */
+.statusActive {
+  position: relative;
+}
+
+.statusActive::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background-color: rgba(34, 211, 238, 0.18);
+  animation: pvPulse 1.6s ease-out infinite;
+}
+
+.spinner {
+  position: relative;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid rgba(34, 211, 238, 0.25);
+  border-top-color: var(--pv-cyan);
+  animation: pvSpin 0.8s linear infinite;
+}
+
+.privacyCard .stepList {
+  gap: 10px;
 }
 
 .activePanel {
   border-color: var(--pv-cyan-border);
+}
+
+/* "Confirming on the network…" line at the bottom of the active panel. */
+.liveStatus {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.liveDot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: var(--pv-cyan);
+  box-shadow: 0 0 6px rgba(34, 211, 238, 0.8);
+  animation: pvBlink 1.4s ease-in-out infinite;
+}
+
+.errorIcon {
+  display: inline-flex;
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+
+.receiptHeader {
+  gap: 6px;
+  padding: 8px 0 4px;
+}
+
+@keyframes pvSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes pvPulse {
+  0% {
+    transform: scale(0.7);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+
+@keyframes pvBlink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statusActive::before,
+  .liveDot {
+    animation: none;
+  }
+
+  .spinner {
+    animation-duration: 2s;
+  }
 }
 
 .errorCard {
@@ -617,7 +802,20 @@
 @media (max-width: 400px) {
   .toggleCard,
   .card {
-    padding: 10px 12px;
+    padding: 12px 14px;
+  }
+
+  .card.stepCard {
+    padding: 4px;
+  }
+
+  .stepItem {
+    column-gap: 10px;
+    padding: 10px 8px;
+  }
+
+  .receiptList {
+    margin: -4px -8px -6px;
   }
 
   .amountText {

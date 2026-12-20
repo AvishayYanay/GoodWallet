@@ -65,8 +65,6 @@ import polygonChain from "./chains/polygonChain.svg"
 import solanaChain from "./chains/solanaChain.svg"
 import xdcChain from "./chains/xdcChain.svg"
 import Legacy from "./icons/legacy.svg"
-import Spinner from "./icons/spinner.svg"
-import Swap from "./icons/swap.svg"
 import Gift from "./illustrations/Gift.svg"
 import GoodDollarRain from "./illustrations/GoodDollarRain.png"
 import GoodDollarStack from "./illustrations/GoodDollarStack.png"
@@ -75,6 +73,12 @@ import Slide2 from "./illustrations/slide2.svg"
 import Slide3 from "./illustrations/slide3.svg"
 import Slide4 from "./illustrations/slide4.svg"
 import xrpChain from "./illustrations/xrp.svg"
+import {
+  GoodDollarGlyph,
+  SpinnerGlyph,
+  SwapGlyph,
+  WalletConnectGlyph,
+} from "./inlineIcons"
 import celoLogo from "./logos/celoLogo.svg"
 import goodDollarLogo from "./logos/goodDollarLogo.svg"
 import lifiLogo from "./logos/lifiLogo.svg"
@@ -141,8 +145,9 @@ export const UIIcons = {
   Questionmark: BsFillQuestionCircleFill,
   Support: MdOutlineContactSupport,
   Legacy,
-  Spinner,
-  Swap,
+  // Monochrome glyphs are inline SVG so they follow the text color (see inlineIcons.tsx).
+  Spinner: SpinnerGlyph,
+  Swap: SwapGlyph,
 } as const
 
 export const ChainIcons = {
@@ -172,6 +177,10 @@ export const AllIcons = {
   ...UIIcons,
   ...ChainIcons,
   ...Logos,
+  // As icons (dashboard actions), the monochrome logos render inline so they stay white on the dark theme.
+  // `Logos.*` keep the static images for consumers that need a URL (e.g. TokenLogo's G$ mask).
+  goodDollarLogo: GoodDollarGlyph,
+  walletConnectLogo: WalletConnectGlyph,
 } as const
 
 export { Gift, GoodDollarRain, GoodDollarStack, Slide1, Slide2, Slide3, Slide4 }

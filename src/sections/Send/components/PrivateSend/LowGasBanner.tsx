@@ -13,7 +13,7 @@ import { TopUpGasDrawer } from "./TopUpGasDrawer"
 /** Amber "Add a little CELO for the network fee" banner; Top up explains where to send CELO (on Celo) for gas. */
 export const LowGasBanner = () => {
   const t = useTranslation().translations.bubble.privateSend
-  const { isLow, nativeSymbol, feeHint } = useNetworkFee()
+  const { isLow, nativeSymbol, feeHint, neededHint } = useNetworkFee()
   const { selectedToken } = useSelectedTokens()
   const [topUpOpen, setTopUpOpen] = useState(false)
 
@@ -30,7 +30,8 @@ export const LowGasBanner = () => {
             {t.lowGasTitle(nativeSymbol)}
           </Text>
           <Text style="12-400" color="text-soft" translate="no">
-            {t.lowGasSubtitle(feeHint, nativeSymbol)}
+            {/* What the wallet must hold to broadcast every step (unused gas is refunded). */}
+            {t.lowGasSubtitle(neededHint ?? feeHint, nativeSymbol)}
           </Text>
         </div>
         <button

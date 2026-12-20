@@ -42,31 +42,68 @@ import {
   keyBytesToHex,
   reconstructUserKey,
 } from "./crypto"
+import {
+  FALLBACK_GAS,
+  type GasStep,
+  TYPICAL_GAS,
+  withGasHeadroom,
+} from "./fees"
 import { createSessionKeyStore, type UserKeyStore } from "./keyStore"
 import { type BubbleProxyClient, createBubbleProxyClient } from "./proxy"
 
 /**
  * Gas limits used when `eth_estimateGas` cannot simulate the call: `wrap` before the approval is mined,
  * `confidentialTransfer` before the shield is mined (or with MPC bookkeeping the node cannot simulate).
+ * Defined in ./fees with the rest of the fee math.
  */
-export const FALLBACK_GAS = {
-  approve: 100_000n,
-  wrap: 1_000_000n,
-  confidentialTransfer: 1_500_000n,
-  unwrap: 300_000n,
-  claimUnwrapped: 250_000n,
-} as const
-
-/** 20% headroom over estimates; confidential calls vary with MPC bookkeeping. */
-const withHeadroom = (gas: bigint) => (gas * 12n) / 10n
+export { FALLBACK_GAS }
 
 /** The MPC network sends each unwrap callback once; it can take a couple of minutes. */
 const UNWRAP_SETTLEMENT_TIMEOUT_MS = 180_000
 const UNWRAP_POLL_INTERVAL_MS = 4_000
 const RECEIPT_TIMEOUT_MS = 180_000
+/** Celo produces a block every second; poll receipts often so confirmed steps flip to "Done" promptly. */
+const RECEIPT_POLL_INTERVAL_MS = 1_500
+/**
+ * Upper bound on reading back the moved amount after a confirmed transfer. The transfer is already final by then,
+ * so a slow Bubble proxy must not keep the UI on "Confirming on the network…".
+ */
+const TRANSFER_VERIFY_TIMEOUT_MS = 45_000
 const ZERO_HANDLE = 0n
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+class TimeoutError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = "TimeoutError"
+  }
+}
+
+const withTimeout = <T>(
+  promise: Promise<T>,
+  ms: number,
+  message: string,
+): Promise<T> =>
+  new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new TimeoutError(message)), ms)
+    promise.then(
+      (value) => {
+        clearTimeout(timer)
+        resolve(value)
+      },
+      (error: unknown) => {
+        clearTimeout(timer)
+        reject(error)
+      },
+    )
+  })
+
+/** Native units a confirmed transaction paid (`gasUsed × effectiveGasPrice`); undefined if the node omits it. */
+const receiptFee = (receipt: TransactionReceipt): bigint | undefined =>
+  receipt.effectiveGasPrice !== undefined
+    ? receipt.gasUsed * receipt.effectiveGasPrice
+    : undefined
 
 export type StepReporter = (step: string) => void
 
@@ -81,12 +118,15 @@ export type PrivateSendStepKind = "approve" | "wrap" | "confidentialTransfer"
 
 /**
  * Structured progress of one on-chain step, for step-by-step UIs: `signing` before the transaction is signed and
- * broadcast, `confirming` once it is broadcast (with its hash), `done` once it is confirmed.
+ * broadcast, `confirming` once it is broadcast (with its hash), `verifying` once a confidential transfer is
+ * confirmed and its encrypted amount is being read back, `done` once it is confirmed (and verified).
  */
 export type PrivateSendPhase = {
   kind: PrivateSendStepKind
-  status: "signing" | "confirming" | "done"
+  status: "signing" | "confirming" | "verifying" | "done"
   hash?: Hash
+  /** With `done`: native units the step's transaction paid (`gasUsed × effectiveGasPrice`). */
+  fee?: bigint
 }
 
 export type PhaseReporter = (phase: PrivateSendPhase) => void
@@ -102,8 +142,12 @@ export type PrivateSendPlan = {
   needsApproval: boolean
   /** `amount > publicBalance + privateBalance`: the transfer would silently move zero. */
   insufficient: boolean
-  steps: { kind: PrivateSendStepKind; gas: bigint }[]
+  /** Per step: `gas` is the limit it may be broadcast with, `expectedGas` what it should use (see ./fees). */
+  steps: (GasStep & { kind: PrivateSendStepKind })[]
+  /** Sum of the steps' gas limits (an upper bound, not a fee). */
   totalGas: bigint
+  /** Sum of the steps' expected gas: what the fee preview prices. */
+  expectedGas: bigint
 }
 
 export type UnshieldResult = {
@@ -128,6 +172,14 @@ export type SodaClientOptions = {
 
 const isSameAddress = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase()
+
+/** A confirmed confidential transfer moved zero (the private balance did not cover it): sending again is safe. */
+export class NothingSentError extends Error {
+  constructor() {
+    super("Nothing was sent: your private balance does not cover this amount.")
+    this.name = "NothingSentError"
+  }
+}
 
 export class SodaClient {
   readonly account: Address
@@ -253,19 +305,36 @@ export class SodaClient {
   // Planning (gas + auto-shield)
   // ---------------------------------------------------------------------------
 
-  async #estimate(to: Address, data: Hex): Promise<bigint | null> {
-    const gas = await estimateGasLimit(this.account, {
+  /** Raw `eth_estimateGas` (no headroom); null when the node cannot simulate the call. */
+  async #estimateRaw(to: Address, data: Hex): Promise<bigint | null> {
+    return estimateGasLimit(this.account, {
       chainId: this.network.chainId,
       to,
       data,
       value: 0n,
     })
-    return gas === null ? null : withHeadroom(gas)
+  }
+
+  /** Gas limit to broadcast with: the estimate plus headroom; null when the node cannot simulate the call. */
+  async #estimate(to: Address, data: Hex): Promise<bigint | null> {
+    const gas = await this.#estimateRaw(to, data)
+    return gas === null ? null : withGasHeadroom(gas)
+  }
+
+  /** A plan step from an optional raw estimate: estimate + headroom / raw estimate, else fallback / typical gas. */
+  static #step(
+    kind: PrivateSendStepKind,
+    raw: bigint | null,
+  ): PrivateSendPlan["steps"][number] {
+    return raw === null
+      ? { kind, gas: FALLBACK_GAS[kind], expectedGas: TYPICAL_GAS[kind] }
+      : { kind, gas: withGasHeadroom(raw), expectedGas: raw }
   }
 
   /**
    * What a private send of `amount` (underlying units) to `recipient` takes: the auto-shield deficit, whether an
-   * approval is needed, and per-step gas (estimated where the node can simulate it, FALLBACK_GAS otherwise).
+   * approval is needed, and per-step gas: a gas limit (estimate + headroom, FALLBACK_GAS when the node cannot
+   * simulate the step yet) and the gas it is expected to use (the estimate, TYPICAL_GAS otherwise).
    */
   async planPrivateSend(
     token: BubbleToken,
@@ -285,7 +354,7 @@ export class SodaClient {
     const steps: PrivateSendPlan["steps"] = []
     if (deficit > 0n) {
       if (needsApproval) {
-        const gas = await this.#estimate(
+        const approveGas = await this.#estimateRaw(
           token.underlying,
           encodeFunctionData({
             abi: ERC20_ABI,
@@ -293,12 +362,12 @@ export class SodaClient {
             args: [token.confidential, deficit],
           }),
         )
-        steps.push({ kind: "approve", gas: gas ?? FALLBACK_GAS.approve })
+        steps.push(SodaClient.#step("approve", approveGas))
       }
       // `wrap` only simulates once the allowance is in place.
       const wrapGas = needsApproval
         ? null
-        : await this.#estimate(
+        : await this.#estimateRaw(
             token.confidential,
             encodeFunctionData({
               abi: CONFIDENTIAL_TOKEN_ABI,
@@ -306,13 +375,13 @@ export class SodaClient {
               args: [this.account, deficit],
             }),
           )
-      steps.push({ kind: "wrap", gas: wrapGas ?? FALLBACK_GAS.wrap })
+      steps.push(SodaClient.#step("wrap", wrapGas))
     }
 
-    // The transfer only simulates against an already-shielded balance with a real encrypted input.
+    // An uncovered confidential transfer moves zero instead of reverting, so it can be simulated for the fee preview
+    // even while a shield is still pending (it needs the user key for a real encrypted input).
     let transferGas: bigint | null = null
     if (
-      deficit === 0n &&
       amount > 0n &&
       this.isOnboarded() &&
       recipient &&
@@ -324,7 +393,7 @@ export class SodaClient {
           owner: this.account,
           aesKey: this.#requireKey(),
         })
-        transferGas = await this.#estimate(
+        transferGas = await this.#estimateRaw(
           token.confidential,
           encodeFunctionData({
             abi: CONFIDENTIAL_TOKEN_ABI,
@@ -336,10 +405,11 @@ export class SodaClient {
         transferGas = null
       }
     }
-    steps.push({
-      kind: "confidentialTransfer",
-      gas: transferGas ?? FALLBACK_GAS.confidentialTransfer,
-    })
+    const transferStep = SodaClient.#step("confidentialTransfer", transferGas)
+    // Simulated before the shield, the estimate prices the preview but is no safe broadcast limit: keep the
+    // fallback limit for the balance check (`#send` re-estimates once the shield is mined).
+    if (deficit > 0n) transferStep.gas = FALLBACK_GAS.confidentialTransfer
+    steps.push(transferStep)
 
     return {
       token,
@@ -351,6 +421,7 @@ export class SodaClient {
       insufficient,
       steps,
       totalGas: steps.reduce((total, step) => total + step.gas, 0n),
+      expectedGas: steps.reduce((total, step) => total + step.expectedGas, 0n),
     }
   }
 
@@ -374,15 +445,23 @@ export class SodaClient {
     return hash as Hash
   }
 
-  /** Waits for the receipt and for the RPC's nonce to catch up, so the next `sendTx` picks a fresh nonce. */
-  async #confirm(hash: Hash): Promise<TransactionReceipt> {
+  /**
+   * Waits for the receipt and, unless `waitForNonce` is false (last transaction of a flow), for the RPC's nonce to
+   * catch up so the next `sendTx` picks a fresh nonce.
+   */
+  async #confirm(
+    hash: Hash,
+    { waitForNonce = true }: { waitForNonce?: boolean } = {},
+  ): Promise<TransactionReceipt> {
     const receipt = await this.publicClient.waitForTransactionReceipt({
       hash,
       timeout: RECEIPT_TIMEOUT_MS,
+      pollingInterval: RECEIPT_POLL_INTERVAL_MS,
     })
     if (receipt.status !== "success") {
       throw new Error(`The transaction failed on chain (${hash}).`)
     }
+    if (!waitForNonce) return receipt
     try {
       const tx = await this.publicClient.getTransaction({ hash })
       for (let attempt = 0; attempt < 15; attempt++) {
@@ -397,6 +476,17 @@ export class SodaClient {
       // Best effort: a lagging node only makes the next send slower.
     }
     return receipt
+  }
+
+  /**
+   * Waits for an already-broadcast transaction (e.g. to resume a private send whose confirmation timed out, instead
+   * of sending it again). Rejects when it reverted.
+   */
+  async confirmTransaction(
+    hash: Hash,
+  ): Promise<{ receipt: TransactionReceipt; fee: bigint | undefined }> {
+    const receipt = await this.#confirm(hash, { waitForNonce: false })
+    return { receipt, fee: receiptFee(receipt) }
   }
 
   /** Moves public tokens into the private balance: `approve` when needed, then `wrap`. The amount stays public. */
@@ -426,8 +516,13 @@ export class SodaClient {
       )
       onStep?.("Waiting for the approval to confirm")
       onPhase?.({ kind: "approve", status: "confirming", hash: approveHash })
-      await this.#confirm(approveHash)
-      onPhase?.({ kind: "approve", status: "done", hash: approveHash })
+      const approveReceipt = await this.#confirm(approveHash)
+      onPhase?.({
+        kind: "approve",
+        status: "done",
+        hash: approveHash,
+        fee: receiptFee(approveReceipt),
+      })
     }
 
     onStep?.(`Shielding ${token.underlyingSymbol}`)
@@ -443,8 +538,8 @@ export class SodaClient {
     )
     onStep?.("Waiting for the shield to confirm")
     onPhase?.({ kind: "wrap", status: "confirming", hash })
-    await this.#confirm(hash)
-    onPhase?.({ kind: "wrap", status: "done", hash })
+    const receipt = await this.#confirm(hash)
+    onPhase?.({ kind: "wrap", status: "done", hash, fee: receiptFee(receipt) })
     return hash
   }
 
@@ -469,7 +564,8 @@ export class SodaClient {
     shieldedAmount: bigint
     trxMinedPromise: Promise<{
       receipt: TransactionReceipt
-      sentAmount: bigint
+      /** Decrypted moved amount; `null` when it could not be read back in time (the transfer is confirmed). */
+      sentAmount: bigint | null
     }>
   }> {
     const { autoShield = true, onStep, onPhase } = options
@@ -514,7 +610,9 @@ export class SodaClient {
     onPhase?.({ kind: "confidentialTransfer", status: "confirming", hash })
 
     const trxMinedPromise = (async () => {
-      const receipt = await this.#confirm(hash)
+      // Last transaction of the flow: no need to wait for the RPC nonce to catch up.
+      const receipt = await this.#confirm(hash, { waitForNonce: false })
+      const fee = receiptFee(receipt)
       const moved = parseEventLogs({
         abi: CONFIDENTIAL_TOKEN_ABI,
         eventName: "ConfidentialTransfer",
@@ -528,16 +626,27 @@ export class SodaClient {
       if (!moved) {
         throw new Error("The transfer confirmed, but its event was not found.")
       }
-      const sentAmount = toUnderlyingUnits(
-        token,
-        await this.decryptHandle(BigInt(moved.args.amount)),
-      )
-      if (sentAmount === 0n) {
-        throw new Error(
-          "Nothing was sent: your private balance does not cover this amount.",
+
+      // Confirmed on chain; an uncovered transfer moves zero instead of reverting, so read the amount back.
+      onPhase?.({ kind: "confidentialTransfer", status: "verifying", hash })
+      let sentAmount: bigint | null
+      try {
+        sentAmount = toUnderlyingUnits(
+          token,
+          await withTimeout(
+            this.decryptHandle(BigInt(moved.args.amount)),
+            TRANSFER_VERIFY_TIMEOUT_MS,
+            "Reading back the transferred amount timed out",
+          ),
         )
+      } catch (e) {
+        // The private balance was read (and topped up by the shield) right before sending, so a zero move is not
+        // expected here; a slow / unreachable Bubble proxy must not turn a confirmed transfer into a failure.
+        console.warn("Bubble: could not verify the confidential transfer", e)
+        sentAmount = null
       }
-      onPhase?.({ kind: "confidentialTransfer", status: "done", hash })
+      if (sentAmount === 0n) throw new NothingSentError()
+      onPhase?.({ kind: "confidentialTransfer", status: "done", hash, fee })
       return { receipt, sentAmount }
     })()
 

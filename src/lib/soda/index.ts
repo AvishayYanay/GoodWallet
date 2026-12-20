@@ -9,7 +9,12 @@ export type {
   StepReporter,
   UnshieldResult,
 } from "./client"
-export { FALLBACK_GAS, getSodaClient, SodaClient } from "./client"
+export {
+  FALLBACK_GAS,
+  getSodaClient,
+  NothingSentError,
+  SodaClient,
+} from "./client"
 export type { BubbleNetwork, BubbleToken } from "./config"
 export {
   BUBBLE_CELO_PROXY_PATH,
@@ -32,6 +37,14 @@ export {
   generateOnboardingKeyPair,
   reconstructUserKey,
 } from "./crypto"
+export type { GasStep } from "./fees"
+export {
+  DEFAULT_PRIVATE_SEND_STEPS,
+  effectiveGasPrice,
+  expectedNetworkFee,
+  requiredNativeBalance,
+  TYPICAL_GAS,
+} from "./fees"
 export type { UserKeyStore } from "./keyStore"
 export { clearBubbleKeys, createSessionKeyStore } from "./keyStore"
 export type { PendingUnwrap } from "./pendingUnwraps"

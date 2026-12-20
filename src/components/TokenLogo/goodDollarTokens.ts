@@ -4,6 +4,7 @@ import {
   FUSE_CHAIN_ID,
   XDC_CHAIN_ID,
 } from "@/chain/chain-ids"
+import { CELO_ADDRESS, ZERO_ADDRESS } from "@/ethers-utils/constants"
 
 /**
  * G$ (GoodDollar) token contracts, production and dev. Their remote logo is a hotlinked third-party image that can
@@ -19,11 +20,46 @@ const GOODDOLLAR_TOKEN_LIST: readonly (readonly [number, string])[] = [
   [XDC_CHAIN_ID, "0xA13625A72Aef90645CfCe34e25c114629d7855e7"],
 ]
 
-const GOODDOLLAR_TOKENS: ReadonlySet<string> = new Set(
-  GOODDOLLAR_TOKEN_LIST.map(
-    ([chainId, address]) => `${chainId}:${address.toLowerCase()}`,
-  ),
-)
+/**
+ * CELO on Celo: the native asset (GoodWallet lists it at the zero address) and its ERC-20 interface (GoldToken).
+ * Its remote logo (celoscan) is hotlink-protected and showed the "?" placeholder on Portfolio and Send.
+ */
+const CELO_TOKEN_LIST: readonly (readonly [number, string])[] = [
+  [CELO_CHAIN_ID, ZERO_ADDRESS],
+  [CELO_CHAIN_ID, CELO_ADDRESS],
+]
+
+const toKeys = (list: readonly (readonly [number, string])[]) =>
+  new Set(
+    list.map(([chainId, address]) => `${chainId}:${address.toLowerCase()}`),
+  )
+
+const GOODDOLLAR_TOKENS: ReadonlySet<string> = toKeys(GOODDOLLAR_TOKEN_LIST)
+const CELO_TOKENS: ReadonlySet<string> = toKeys(CELO_TOKEN_LIST)
+
+const keyOf = (chainId: number, address: string) =>
+  `${chainId}:${address.toLowerCase()}`
 
 export const isGoodDollarToken = (chainId: number, address: string): boolean =>
-  GOODDOLLAR_TOKENS.has(`${chainId}:${address.toLowerCase()}`)
+  GOODDOLLAR_TOKENS.has(keyOf(chainId, address))
+
+export const isCeloToken = (chainId: number, address: string): boolean =>
+  CELO_TOKENS.has(keyOf(chainId, address))
+
+/** Tokens TokenLogo draws locally instead of loading a remote image. */
+export type BuiltInTokenLogo = "gooddollar" | "celo"
+
+export const getBuiltInTokenLogo = (
+  chainId: number,
+  address: string,
+): BuiltInTokenLogo | undefined => {
+  if (isGoodDollarToken(chainId, address)) return "gooddollar"
+  if (isCeloToken(chainId, address)) return "celo"
+  return undefined
+}
+
+/** Up to 3 characters for a monogram placeholder ("USD₮" -> "USD", "cWETH" -> "CWE"); "?" when there is nothing. */
+export const getTokenMonogram = (label: string | undefined): string => {
+  const letters = Array.from((label ?? "").replace(/[^\p{L}\p{N}]/gu, ""))
+  return letters.length ? letters.slice(0, 3).join("").toUpperCase() : "?"
+}

@@ -23,8 +23,11 @@ import {
   ZERO_ADDRESS,
 } from "@/ethers-utils"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
-import { FALLBACK_GAS } from "@/lib/soda/client"
 import { findBubbleToken } from "@/lib/soda/config"
+import {
+  DEFAULT_PRIVATE_SEND_STEPS,
+  requiredNativeBalance,
+} from "@/lib/soda/fees"
 import { useSodaTokenBalance } from "@/lib/soda/useSodaBalances"
 import { sessionState } from "@/login/context/SessionContext/storage"
 import { useSelectedCurrency } from "@/stores/currencyStore"
@@ -272,9 +275,11 @@ export const useAmountLimits = () => {
               : broadcastOptions.maxFeePerGas
 
           if (isPrivateActive) {
-            // Minimum for any private send (already-shielded balance); the per-amount
-            // auto-shield cost is checked in useGasCosts.
-            return gasPrice * FALLBACK_GAS.confidentialTransfer
+            // Minimum for any private send (one confidential transfer from an already-shielded balance). The
+            // per-amount plan (auto-shield steps, simulated gas) is checked in useGasCosts / useNetworkFee. This
+            // used FALLBACK_GAS.confidentialTransfer (1.5M gas at the max fee, ~0.34 CELO), which showed "not enough
+            // CELO" to wallets that could pay the real fee several times over.
+            return requiredNativeBalance(DEFAULT_PRIVATE_SEND_STEPS, gasPrice)
           }
 
           const evmAddress = addresses.get("EVM") ?? ZERO_ADDRESS

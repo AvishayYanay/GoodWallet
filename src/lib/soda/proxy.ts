@@ -4,6 +4,8 @@ import { base64ToBytes, bigIntToBytes, bytesToBase64 } from "./crypto"
 
 const RETRY_DELAY_MS = 3000
 const DECRYPT_ATTEMPTS = 10
+/** A single proxy request never hangs longer than this (a stalled request kept Private Send on "Confirming…"). */
+export const PROXY_REQUEST_TIMEOUT_MS = 20_000
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -53,19 +55,31 @@ export const createBubbleProxyClient = (
     path: string,
     body: Record<string, unknown>,
   ): Promise<T> => {
-    const response = await fetchImpl(`${root}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    })
-    if (!response.ok) {
-      const text = await response.text().catch(() => "")
-      throw new BubbleProxyError(
-        text || `Bubble proxy answered ${response.status}`,
-        response.status,
-      )
+    const controller = new AbortController()
+    const timer = setTimeout(() => controller.abort(), PROXY_REQUEST_TIMEOUT_MS)
+    try {
+      const response = await fetchImpl(`${root}${path}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      })
+      if (!response.ok) {
+        const text = await response.text().catch(() => "")
+        throw new BubbleProxyError(
+          text || `Bubble proxy answered ${response.status}`,
+          response.status,
+        )
+      }
+      return (await response.json()) as T
+    } catch (error) {
+      if (controller.signal.aborted) {
+        throw new BubbleProxyError("The Bubble proxy request timed out", 504)
+      }
+      throw error
+    } finally {
+      clearTimeout(timer)
     }
-    return (await response.json()) as T
   }
 
   return {

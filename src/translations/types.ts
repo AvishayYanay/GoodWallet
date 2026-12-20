@@ -362,6 +362,10 @@ export type BubbleTranslations = {
   manageUnavailable: string
   /** Accessible label of the token picker in the Shield / Unshield drawer. */
   manageTokenLabel: string
+  /** Portfolio "Manage private balance" card, second line while the private balance is locked. */
+  manageHintLocked: string
+  /** Portfolio "Manage private balance" card, second line once unlocked. */
+  manageHintUnlocked: string
   privateSend: PrivateSendTranslations
 }
 
@@ -421,13 +425,21 @@ export type PrivateSendTranslations = PrivateSendStepCopy & {
   statusPreparing: string
   statusSigning: string
   statusConfirming: string
+  /** The transfer is confirmed; its encrypted amount is being read back. */
+  statusVerifying: string
   statusDone: string
   statusUpNext: string
+  /** Short right-side badge of the running step. */
+  statusInProgress: string
+  /** Short right-side badge of a failed step. */
+  statusFailed: string
   failedTitle: string
   retry: string
   // Step 4: Receipt
   sentPrivately: string
   whatHappened: string
+  /** Receipt row: what the confirmed transactions actually paid. */
+  networkFeePaid: string
   done: string
   viewOnExplorer: string
 }

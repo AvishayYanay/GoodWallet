@@ -5,6 +5,10 @@
 @tailwind utilities;
 
 :root {
+  /* GoodWallet is dark-only: keep UA defaults (system colors, form controls, scrollbars) dark even when the OS
+     prefers a light theme. */
+  color-scheme: dark;
+
   --white: #fff;
   --black: #000;
 
