@@ -193,29 +193,6 @@
   width: 100%;
 }
 
-/* ── Confirm dialog steps ───────────────────────────────── */
-
-.steps {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding-left: 2px;
-}
-
-.step {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.stepDot {
-  width: 6px;
-  height: 6px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  background-color: var(--brand-primary);
-}
-
 /* ── Home token row badge ───────────────────────────────── */
 
 .badge {

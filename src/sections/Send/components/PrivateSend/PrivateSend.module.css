@@ -1,0 +1,600 @@
+/*
+ * v3 Private Send UI (Bubble ERC-7984). GoodWallet is dark-only (black page, #111 raised cards), so tints are
+ * explicit rgba values that stay crisp on both --token-bg and --token-bg-raised.
+ *
+ * Text colors are passed to <Text color="--pv-..."> and resolve from the variables below.
+ */
+
+.root {
+  --pv-cyan: #22d3ee;
+  --pv-cyan-soft: #67e8f9;
+  --pv-cyan-border: rgba(34, 211, 238, 0.6);
+  --pv-cyan-tint: rgba(34, 211, 238, 0.1);
+  --pv-slate: #cbd5e1;
+  --pv-slate-border: rgba(148, 163, 184, 0.28);
+  --pv-slate-tint: rgba(148, 163, 184, 0.08);
+  --pv-green: #6ee7b7;
+  --pv-amber: #fbbf24;
+  --pv-amber-border: rgba(251, 191, 36, 0.5);
+  --pv-amber-tint: rgba(251, 191, 36, 0.1);
+  --pv-red: #fca5a5;
+
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+/* ── Public / Private balance split ─────────────────────────── */
+
+.split {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  width: 100%;
+}
+
+.pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 12px;
+  border-radius: 12px;
+}
+
+.pillHeader {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pillPublic {
+  background-color: var(--pv-slate-tint);
+  border: 1px solid var(--pv-slate-border);
+  color: var(--pv-slate);
+}
+
+.pillPrivate {
+  background: linear-gradient(
+    135deg,
+    rgba(34, 211, 238, 0.16),
+    rgba(26, 133, 255, 0.12)
+  );
+  border: 1.5px solid var(--pv-cyan-border);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.14);
+  color: var(--pv-cyan-soft);
+}
+
+.unlockLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--pv-cyan-soft);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.unlockLink:disabled {
+  opacity: var(--token-disabled-opacity, 0.4);
+  cursor: default;
+}
+
+/* ── Readiness cue ──────────────────────────────────────────── */
+
+.cue {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.cueReady {
+  background-color: rgba(52, 211, 153, 0.1);
+  border: 1px solid rgba(52, 211, 153, 0.35);
+  color: var(--pv-green);
+}
+
+.cueShort {
+  background-color: var(--pv-slate-tint);
+  border: 1px solid var(--pv-slate-border);
+  color: var(--pv-slate);
+}
+
+.cueInsufficient {
+  background-color: rgba(231, 52, 52, 0.1);
+  border: 1px solid rgba(231, 52, 52, 0.4);
+  color: var(--pv-red);
+}
+
+/* ── Privacy toggle card ────────────────────────────────────── */
+
+.toggleCard {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background-color: var(--token-bg-raised);
+  border: 1px solid var(--token-border);
+  transition: border-color var(--token-duration-fast, 0.15s)
+    var(--token-ease, ease), background-color var(--token-duration-fast, 0.15s)
+    var(--token-ease, ease);
+}
+
+.toggleCardOn {
+  background-color: rgba(34, 211, 238, 0.06);
+  border-color: var(--pv-cyan-border);
+}
+
+.toggleRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+.shieldIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background-color: var(--pv-slate-tint);
+  color: var(--pv-slate);
+}
+
+.shieldIconOn {
+  background-color: var(--pv-cyan-tint);
+  color: var(--pv-cyan);
+  box-shadow: 0 0 14px rgba(34, 211, 238, 0.45);
+}
+
+.toggleText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.toggleTitleRow,
+.subtitleRow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  background-color: var(--pv-slate-tint);
+  border: 1px solid var(--pv-slate-border);
+  color: var(--pv-slate);
+}
+
+.badgeOn {
+  background-color: var(--pv-cyan-tint);
+  border-color: var(--pv-cyan-border);
+  color: var(--pv-cyan-soft);
+}
+
+.infoButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  border: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.infoButton:hover,
+.infoButton[aria-expanded="true"] {
+  color: var(--pv-cyan-soft);
+}
+
+.infoPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background-color: var(--pv-cyan-tint);
+  border: 1px solid rgba(34, 211, 238, 0.25);
+}
+
+/* ── Manage private balance ─────────────────────────────────── */
+
+.manageButton {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--token-border);
+  color: var(--text-main);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--token-duration-fast, 0.15s)
+      var(--token-ease, ease),
+    border-color var(--token-duration-fast, 0.15s) var(--token-ease, ease),
+    transform var(--token-duration-fast, 0.15s) var(--token-ease, ease);
+}
+
+.manageButton:hover {
+  background-color: rgba(34, 211, 238, 0.08);
+  border-color: var(--pv-cyan-border);
+}
+
+.manageButton:active {
+  transform: scale(0.99);
+}
+
+.manageButton:focus-visible {
+  outline: 2px solid var(--pv-cyan);
+  outline-offset: 2px;
+}
+
+.manageButton:disabled {
+  opacity: var(--token-disabled-opacity, 0.4);
+  cursor: default;
+}
+
+.manageGear {
+  display: inline-flex;
+  color: var(--pv-cyan-soft);
+}
+
+.manageLabel {
+  flex: 1;
+}
+
+.manageChevron {
+  display: inline-flex;
+  color: var(--text-secondary);
+}
+
+/* ── Low gas banner ─────────────────────────────────────────── */
+
+.lowGas {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--pv-amber-tint);
+  border: 1px solid var(--pv-amber-border);
+}
+
+.lowGasIcon {
+  display: inline-flex;
+  color: var(--pv-amber);
+}
+
+.lowGasText {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.topUpButton {
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background-color: var(--pv-amber);
+  border: 0;
+  color: #1a1203;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.topUpButton:hover {
+  filter: brightness(1.08);
+}
+
+/* ── Review / Progress / Receipt ────────────────────────────── */
+
+.screen {
+  gap: 14px;
+  padding-top: 4px;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  text-align: center;
+}
+
+.amountText {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 1.15;
+  color: var(--text-main);
+  word-break: break-word;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background-color: var(--token-bg-raised);
+  border: 1px solid var(--token-border);
+}
+
+.privacyCard {
+  background: linear-gradient(
+    160deg,
+    rgba(34, 211, 238, 0.1),
+    rgba(26, 133, 255, 0.06)
+  );
+  border: 1.5px solid var(--pv-cyan-border);
+  box-shadow: 0 0 18px rgba(34, 211, 238, 0.12);
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cardHeaderLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--pv-cyan);
+}
+
+.stepsBadge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background-color: var(--pv-cyan-tint);
+  border: 1px solid var(--pv-cyan-border);
+  color: var(--pv-cyan-soft);
+  white-space: nowrap;
+}
+
+.stepList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.stepItem {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.stepNumber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 700;
+  background-color: var(--pv-cyan-tint);
+  border: 1px solid var(--pv-cyan-border);
+  color: var(--pv-cyan-soft);
+}
+
+.stepText {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.rowValue {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+/* Progress stepper */
+
+.stepper {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.stepperBar {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  gap: 4px;
+}
+
+.stepperSegment {
+  height: 4px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.segmentActive {
+  background-color: var(--pv-cyan);
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.6);
+}
+
+.segmentDone {
+  background-color: var(--pv-green);
+}
+
+.segmentFailed {
+  background-color: var(--red, #e73434);
+}
+
+.statusIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  color: var(--text-secondary);
+}
+
+.statusDone {
+  color: var(--pv-green);
+}
+
+.statusActive {
+  color: var(--pv-cyan);
+}
+
+.statusFailed {
+  color: var(--red, #e73434);
+}
+
+.stepStatus {
+  margin-left: auto;
+  flex-shrink: 0;
+  padding-left: 8px;
+}
+
+.activePanel {
+  border-color: var(--pv-cyan-border);
+}
+
+.errorCard {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background-color: rgba(231, 52, 52, 0.1);
+  border: 1px solid rgba(231, 52, 52, 0.4);
+  color: var(--pv-red);
+}
+
+/* Receipt */
+
+.receiptBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle,
+    rgba(34, 211, 238, 0.25),
+    rgba(34, 211, 238, 0.06)
+  );
+  border: 1.5px solid var(--pv-cyan-border);
+  box-shadow: 0 0 28px rgba(34, 211, 238, 0.45);
+  color: var(--pv-cyan);
+}
+
+.hiddenBadge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background-color: var(--pv-cyan-tint);
+  border: 1px solid var(--pv-cyan-border);
+  color: var(--pv-cyan-soft);
+}
+
+.explorerLink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 12px;
+  color: var(--pv-cyan-soft);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.explorerLink:hover {
+  background-color: var(--pv-cyan-tint);
+}
+
+/* Compact phones (390x844 and below) */
+@media (max-width: 400px) {
+  .pill {
+    padding: 7px 10px;
+  }
+
+  .toggleCard,
+  .card {
+    padding: 10px 12px;
+  }
+
+  .amountText {
+    font-size: 28px;
+  }
+}

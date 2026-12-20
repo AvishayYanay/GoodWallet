@@ -5,9 +5,10 @@ import { Button, createToast, Icon, Text } from "ui"
 import { formatUnits } from "viem"
 
 import { formatTokenAmount } from "@/components/Utils/tokenFormat"
-import type { BubbleToken } from "@/lib/soda/config"
+import { type BubbleToken, getBubbleNetwork } from "@/lib/soda/config"
 import { usePendingUnwraps } from "@/lib/soda/pendingUnwraps"
 import { useSodaTokenBalance } from "@/lib/soda/useSodaBalances"
+import { toFriendlyTxError } from "@/sections/Send/utils/privateSendUx"
 import { useTranslation } from "@/translations"
 
 import styles from "./Bubble.module.css"
@@ -15,7 +16,9 @@ import { BubbleShieldDrawer, type ShieldMode } from "./BubbleShieldDrawer"
 
 /** `unlock()` (Bubble onboarding: one signature) with a busy flag and a failure toast. */
 export const useBubbleUnlock = (token: BubbleToken | undefined) => {
-  const t = useTranslation().translations.bubble
+  const { translations } = useTranslation()
+  const t = translations.bubble
+  const txErrors = translations.send.txErrors
   const { unlock } = useSodaTokenBalance(
     token ? { chainId: token.chainId, address: token.underlying } : undefined,
   )
@@ -27,8 +30,11 @@ export const useBubbleUnlock = (token: BubbleToken | undefined) => {
       return true
     } catch (e) {
       console.error("Bubble: unlock failed", e)
+      const nativeSymbol = token
+        ? (getBubbleNetwork(token.chainId)?.nativeSymbol ?? "")
+        : ""
       createToast({
-        message: `${t.unlockFailed}: ${e instanceof Error ? e.message : String(e)}`,
+        message: `${t.unlockFailed}: ${toFriendlyTxError(e, txErrors, nativeSymbol).message}`,
         status: "error",
         autoClose: true,
       })
@@ -36,7 +42,7 @@ export const useBubbleUnlock = (token: BubbleToken | undefined) => {
     } finally {
       setIsUnlocking(false)
     }
-  }, [unlock, t])
+  }, [unlock, t, txErrors, token])
   return { unlock: run, isUnlocking }
 }
 

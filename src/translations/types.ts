@@ -1,4 +1,8 @@
 import type { ISigner } from "@/login"
+import type {
+  PrivateSendStepCopy,
+  TxErrorMessages,
+} from "@/sections/Send/utils/privateSendUx"
 
 export type LoginTranslations = {
   signinText: string
@@ -238,6 +242,8 @@ export type SendTranslations = {
   toPlaceholder: Record<keyof ISigner, string>
   toPlaceholderGeneric: string
   totalCost: string
+  /** Human-readable replacements for raw wallet / JSON-RPC errors. */
+  txErrors: TxErrorMessages
 }
 
 export type InviteTranslations = {
@@ -329,12 +335,6 @@ export type BubbleTranslations = {
   success: (action: string, amount: string) => string
   failure: (action: string) => string
   unshieldPending: string
-  privacyMode: string
-  privacyModeValue: string
-  amountEncrypted: string
-  autoShieldStep: (amount: string) => string
-  autoShieldApproval: string
-  transferStep: (step: number) => string
   insufficientBalance: string
   privateBalances: string
   poweredBy: string
@@ -347,6 +347,63 @@ export type BubbleTranslations = {
   unshieldParked: string
   privateOnlyNotice: string
   stepsTitle: string
+  privateSend: PrivateSendTranslations
+}
+
+/** v3 Private Send flow: Send form cues, Review, live progress and Receipt. */
+export type PrivateSendTranslations = PrivateSendStepCopy & {
+  // Step 1: Send form
+  publicLabel: string
+  privateLabel: string
+  locked: string
+  unlock: string
+  readyOneStep: string
+  shortTwoSteps: string
+  insufficient: string
+  lockedCue: string
+  toggleTitle: string
+  on: string
+  off: string
+  toggleSubtitle: string
+  infoButtonLabel: string
+  infoToday: string
+  infoFuture: string
+  manage: string
+  lowGasTitle: (nativeSymbol: string) => string
+  lowGasSubtitle: (fee: string, nativeSymbol: string) => string
+  topUp: string
+  // Step 2: Review
+  reviewTitle: string
+  privacyOn: string
+  detailsHidden: string
+  stepsBadge: (count: number) => string
+  oneStepNote: string
+  approvalNote: (symbol: string) => string
+  from: string
+  network: string
+  networkFee: string
+  confirm: string
+  back: string
+  // Step 3: Progress
+  progressTitle: string
+  stepOf: (current: number, total: number) => string
+  action: string
+  amount: string
+  to: string
+  yourPrivateBalance: string
+  fundsStay: string
+  statusPreparing: string
+  statusSigning: string
+  statusConfirming: string
+  statusDone: string
+  statusUpNext: string
+  failedTitle: string
+  retry: string
+  // Step 4: Receipt
+  sentPrivately: string
+  whatHappened: string
+  done: string
+  viewOnExplorer: string
 }
 
 export type TypedTranslations = {

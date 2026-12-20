@@ -79,6 +79,18 @@ export type BubbleBalances = {
 
 export type PrivateSendStepKind = "approve" | "wrap" | "confidentialTransfer"
 
+/**
+ * Structured progress of one on-chain step, for step-by-step UIs: `signing` before the transaction is signed and
+ * broadcast, `confirming` once it is broadcast (with its hash), `done` once it is confirmed.
+ */
+export type PrivateSendPhase = {
+  kind: PrivateSendStepKind
+  status: "signing" | "confirming" | "done"
+  hash?: Hash
+}
+
+export type PhaseReporter = (phase: PrivateSendPhase) => void
+
 export type PrivateSendPlan = {
   token: BubbleToken
   /** Amount to send, in underlying units. */
@@ -392,6 +404,7 @@ export class SodaClient {
     token: BubbleToken,
     amount: bigint,
     onStep?: StepReporter,
+    onPhase?: PhaseReporter,
   ): Promise<Hash> {
     if (amount <= 0n) throw new Error("Enter an amount above zero.")
     const publicBalance = await this.readPublicBalance(token)
@@ -401,6 +414,7 @@ export class SodaClient {
     const allowance = await this.readAllowance(token)
     if (allowance < amount) {
       onStep?.(`Approving ${token.underlyingSymbol}`)
+      onPhase?.({ kind: "approve", status: "signing" })
       const approveHash = await this.#send(
         token.underlying,
         encodeFunctionData({
@@ -411,10 +425,13 @@ export class SodaClient {
         FALLBACK_GAS.approve,
       )
       onStep?.("Waiting for the approval to confirm")
+      onPhase?.({ kind: "approve", status: "confirming", hash: approveHash })
       await this.#confirm(approveHash)
+      onPhase?.({ kind: "approve", status: "done", hash: approveHash })
     }
 
     onStep?.(`Shielding ${token.underlyingSymbol}`)
+    onPhase?.({ kind: "wrap", status: "signing" })
     const hash = await this.#send(
       token.confidential,
       encodeFunctionData({
@@ -425,7 +442,9 @@ export class SodaClient {
       FALLBACK_GAS.wrap,
     )
     onStep?.("Waiting for the shield to confirm")
+    onPhase?.({ kind: "wrap", status: "confirming", hash })
     await this.#confirm(hash)
+    onPhase?.({ kind: "wrap", status: "done", hash })
     return hash
   }
 
@@ -440,7 +459,11 @@ export class SodaClient {
     token: BubbleToken,
     recipient: string,
     amount: bigint,
-    options: { autoShield?: boolean; onStep?: StepReporter } = {},
+    options: {
+      autoShield?: boolean
+      onStep?: StepReporter
+      onPhase?: PhaseReporter
+    } = {},
   ): Promise<{
     hash: Hash
     shieldedAmount: bigint
@@ -449,7 +472,7 @@ export class SodaClient {
       sentAmount: bigint
     }>
   }> {
-    const { autoShield = true, onStep } = options
+    const { autoShield = true, onStep, onPhase } = options
     if (!isAddress(recipient))
       throw new Error("Enter a valid recipient address.")
     if (amount <= 0n) throw new Error("Enter an amount above zero.")
@@ -466,10 +489,11 @@ export class SodaClient {
           `Your private ${token.underlyingSymbol} balance does not cover this amount.`,
         )
       }
-      await this.shield(token, deficit, onStep)
+      await this.shield(token, deficit, onStep, onPhase)
       shieldedAmount = deficit
     }
 
+    onPhase?.({ kind: "confidentialTransfer", status: "signing" })
     onStep?.("Encrypting the amount")
     const input = await buildConfidentialAmountInput({
       value: toConfidentialUnits(token, amount),
@@ -487,6 +511,7 @@ export class SodaClient {
       }),
       FALLBACK_GAS.confidentialTransfer,
     )
+    onPhase?.({ kind: "confidentialTransfer", status: "confirming", hash })
 
     const trxMinedPromise = (async () => {
       const receipt = await this.#confirm(hash)
@@ -512,6 +537,7 @@ export class SodaClient {
           "Nothing was sent: your private balance does not cover this amount.",
         )
       }
+      onPhase?.({ kind: "confidentialTransfer", status: "done", hash })
       return { receipt, sentAmount }
     })()
 

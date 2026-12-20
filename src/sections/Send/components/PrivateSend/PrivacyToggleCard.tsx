@@ -1,0 +1,140 @@
+"use client"
+
+import { useEffect, useId, useRef, useState } from "react"
+import { Icon, Text } from "ui"
+
+import bubbleStyles from "@/components/Bubble/Bubble.module.css"
+import { useBubbleUnlock } from "@/components/Bubble/BubbleBalanceSplit"
+import { BubbleShieldDrawer } from "@/components/Bubble/BubbleShieldDrawer"
+import { useTranslation } from "@/translations"
+
+import { setIsPrivate, useFormSnapshot } from "../../hooks/form"
+import { usePrivateSendState, useSelectedTokens } from "../../hooks/transaction"
+import styles from "./PrivateSend.module.css"
+
+/**
+ * Single-row "Send privately" toggle card with an (i) explainer, plus the "Manage private balance" button that
+ * opens the manual Shield / Unshield drawer. Renders nothing unless the selected token is a Bubble token.
+ */
+export const PrivacyToggleCard = () => {
+  const t = useTranslation().translations.bubble.privateSend
+  const { isPrivate, tokenId } = useFormSnapshot()
+  const { selectedToken } = useSelectedTokens()
+  const { isSupported, bubbleToken, soda, publicUnits, privateUnits } =
+    usePrivateSendState()
+  const { unlock, isUnlocking } = useBubbleUnlock(bubbleToken)
+  const [showInfo, setShowInfo] = useState(false)
+  const [manageOpen, setManageOpen] = useState(false)
+  const infoId = useId()
+
+  // With no public balance but a private one, a public send cannot succeed: switch to private once per token
+  // (the user can still turn it off).
+  const autoEnabledFor = useRef<string>(undefined)
+  const tokenKey = tokenId ? `${tokenId.chainId}:${tokenId.address}` : undefined
+  useEffect(() => {
+    if (!isSupported || !tokenKey || autoEnabledFor.current === tokenKey) return
+    if (publicUnits === 0n && privateUnits !== null && privateUnits > 0n) {
+      autoEnabledFor.current = tokenKey
+      if (!isPrivate) setIsPrivate(true)
+    }
+  }, [isSupported, tokenKey, publicUnits, privateUnits, isPrivate])
+
+  if (!isSupported || !bubbleToken) return null
+
+  const onToggle = async () => {
+    const next = !isPrivate
+    setIsPrivate(next)
+    if (next && !soda.isOnboarded) {
+      // Onboarding is one signature; unlocking now shows the private balance before the user commits to an amount.
+      await unlock()
+    }
+  }
+
+  return (
+    <div className={styles.root}>
+      <div
+        className={`${styles.toggleCard} ${isPrivate ? styles.toggleCardOn : ""}`}
+      >
+        <div className={styles.toggleRow}>
+          <span
+            className={`${styles.shieldIcon} ${isPrivate ? styles.shieldIconOn : ""}`}
+          >
+            <Icon name="BsShieldLock" />
+          </span>
+
+          <div className={styles.toggleText}>
+            <div className={styles.toggleTitleRow}>
+              <Text style="14-600" noWrap>
+                {t.toggleTitle}
+              </Text>
+              <span
+                className={`${styles.badge} ${isPrivate ? styles.badgeOn : ""}`}
+              >
+                {isPrivate ? t.on : t.off}
+              </span>
+            </div>
+            <div className={styles.subtitleRow}>
+              <Text style="12-400" color="text-secondary" truncate>
+                {t.toggleSubtitle}
+              </Text>
+              <button
+                type="button"
+                className={styles.infoButton}
+                aria-label={t.infoButtonLabel}
+                aria-expanded={showInfo}
+                aria-controls={infoId}
+                onClick={() => setShowInfo((open) => !open)}
+              >
+                <Icon name="BsInfoCircle" size="small" />
+              </button>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={isPrivate}
+            aria-label={t.toggleTitle}
+            className={`${bubbleStyles.switch} ${isPrivate ? bubbleStyles.switchOn : ""}`}
+            disabled={isUnlocking || !soda.client}
+            onClick={onToggle}
+          />
+        </div>
+
+        {showInfo && (
+          <div id={infoId} className={styles.infoPanel}>
+            <Text style="12-400" color="white">
+              {t.infoToday}
+            </Text>
+            <Text style="12-400" color="text-soft">
+              {t.infoFuture}
+            </Text>
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        className={styles.manageButton}
+        disabled={!soda.client}
+        onClick={() => setManageOpen(true)}
+      >
+        <span className={styles.manageGear}>
+          <Icon name="BsGearFill" />
+        </span>
+        <span className={styles.manageLabel}>{t.manage}</span>
+        <span className={styles.manageChevron} aria-hidden>
+          <Icon name="BsChevronRight" size="small" />
+        </span>
+      </button>
+
+      <BubbleShieldDrawer
+        open={manageOpen}
+        onClose={() => setManageOpen(false)}
+        token={bubbleToken}
+        symbol={selectedToken?.symbol}
+        initialMode="shield"
+      />
+    </div>
+  )
+}

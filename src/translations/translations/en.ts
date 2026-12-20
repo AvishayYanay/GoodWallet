@@ -185,13 +185,6 @@ const en: TypedTranslations = {
     failure: (action) => `${action} failed`,
     unshieldPending:
       "Unshield submitted. Bubble is still releasing your tokens; your balance will update shortly.",
-    privacyMode: "Privacy",
-    privacyModeValue: "Bubble ERC-7984 (encrypted amount)",
-    amountEncrypted:
-      "The amount is encrypted on-chain. Only you and the recipient can decrypt it.",
-    autoShieldStep: (amount) => `Step 1: Auto-shield ${amount}`,
-    autoShieldApproval: "includes a one-time token approval",
-    transferStep: (step) => `Step ${step}: Confidential transfer`,
     insufficientBalance: "Amount exceeds your public + private balance",
     privateBalances: "Private balances",
     poweredBy: "Bubble by Soda Labs",
@@ -210,6 +203,79 @@ const en: TypedTranslations = {
     privateOnlyNotice:
       "Your public balance is empty, so this send uses your private balance.",
     stepsTitle: "Steps",
+    privateSend: {
+      // Step 1: Send form
+      publicLabel: "Public",
+      privateLabel: "Private",
+      locked: "Locked",
+      unlock: "Unlock",
+      readyOneStep: "Ready from private balance · 1 step",
+      shortTwoSteps: "Private balance is short · 2 steps",
+      insufficient: "Not enough balance for this amount",
+      lockedCue: "Unlock your private balance to see how many steps this takes",
+      toggleTitle: "Send privately",
+      on: "ON",
+      off: "OFF",
+      toggleSubtitle: "Hides transfer details on-chain",
+      infoButtonLabel: "What does sending privately hide?",
+      infoToday: "Today, the transfer amount is encrypted on-chain.",
+      infoFuture:
+        "In the future, privacy will expand to sender and recipient anonymity and hidden token types.",
+      manage: "Manage private balance",
+      lowGasTitle: (nativeSymbol) =>
+        `Add a little ${nativeSymbol} for the network fee`,
+      lowGasSubtitle: (fee, nativeSymbol) =>
+        `About ${fee} of ${nativeSymbol} is needed`,
+      topUp: "Top up",
+      // Step 2: Review
+      reviewTitle: "Review private send",
+      privacyOn: "Privacy: ON",
+      detailsHidden: "Details hidden on-chain",
+      stepsBadge: (count) => (count === 1 ? "1 step" : `${count} steps`),
+      oneStepNote:
+        "Only 1 step when your private balance already covers the amount",
+      approvalNote: (symbol) =>
+        `Your first shield of ${symbol} also needs a one-time token approval`,
+      from: "From",
+      network: "Network",
+      networkFee: "Network fee",
+      confirm: "Confirm & send privately",
+      back: "Back",
+      // Step copy (review preview + progress)
+      approveTitle: "One-time approval",
+      approveDescription: (symbol) => `Allow shielding ${symbol}`,
+      approveSigning: (symbol) =>
+        `One-time token approval to allow shielding ${symbol}`,
+      shieldTitle: (amount) => `Shield ${amount}`,
+      shieldDescription: "Move to your private balance",
+      shieldSigning: (amount) =>
+        `Shield ${amount} into your private balance — funds stay in your wallet`,
+      transferTitle: "Confidential transfer",
+      transferDescription: (amount, recipient) =>
+        `Send ${amount} privately to ${recipient}`,
+      transferSigning: (amount, recipient) =>
+        `Approve sending ${amount} privately to ${recipient}. Transfer details stay hidden on-chain.`,
+      // Step 3: Progress
+      progressTitle: "Sending privately",
+      stepOf: (current, total) => `Step ${current} of ${total}`,
+      action: "Action",
+      amount: "Amount",
+      to: "To",
+      yourPrivateBalance: "Your private balance",
+      fundsStay: "Funds stay in your wallet until signed",
+      statusPreparing: "Preparing…",
+      statusSigning: "Signing…",
+      statusConfirming: "Confirming on the network…",
+      statusDone: "Done",
+      statusUpNext: "Up next",
+      failedTitle: "Private send didn't go through",
+      retry: "Retry",
+      // Step 4: Receipt
+      sentPrivately: "Sent privately",
+      whatHappened: "What happened",
+      done: "Done",
+      viewOnExplorer: "View on explorer",
+    },
   },
   send: {
     amount: "Amount",
@@ -252,6 +318,17 @@ const en: TypedTranslations = {
     },
     toPlaceholderGeneric: "Wallet address",
     totalCost: "Total cost",
+    txErrors: {
+      insufficientGas: (nativeSymbol) =>
+        `Not enough ${nativeSymbol} for the network fee. Add a little ${nativeSymbol} and try again.`,
+      rejected: "The transaction was cancelled.",
+      network:
+        "The network is not responding. Check your connection and try again.",
+      pendingTx:
+        "Another transaction is still being processed. Wait a moment and try again.",
+      reverted: "The network rejected this transaction. Nothing was sent.",
+      unknown: "Something went wrong. Please try again.",
+    },
   },
   invite: {
     title: "Invite Friends",

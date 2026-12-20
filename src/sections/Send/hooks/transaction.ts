@@ -127,7 +127,12 @@ export const useAmountUnits = () => {
     return
   }
 
-  return parseUnits(amountInCrypto, selectedToken.decimals)
+  try {
+    return parseUnits(amountInCrypto, selectedToken.decimals)
+  } catch {
+    // Mid-typing input (e.g. a lone "."): the Send form reads this on every keystroke.
+    return
+  }
 }
 
 /**

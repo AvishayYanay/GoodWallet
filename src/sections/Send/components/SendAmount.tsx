@@ -21,6 +21,7 @@ import {
   setTokenId,
   useFormSnapshot,
 } from "../hooks/form"
+import { useNetworkFee } from "../hooks/networkFee"
 import {
   useAmountLimits,
   usePrivateSendState,
@@ -33,6 +34,7 @@ export const SendAmount = (props: { inert?: boolean }) => {
   const sendTranslations = translations.send
   const { amountInCrypto, show, amountInSelectedCurrency } = useFormSnapshot()
   const { isPrivateActive } = usePrivateSendState()
+  const { isLow: isLowGas } = useNetworkFee()
 
   // Bubble tokens held only privately have no public balance, but can still be sent privately.
   const { balances: sodaBalances } = useSodaBalances(undefined, !props.inert)
@@ -320,7 +322,9 @@ export const SendAmount = (props: { inert?: boolean }) => {
         )}
         {props.inert || !selectedToken ? null : isExceedingSelectedTokenLimits(
             amountInCrypto ?? "",
-          ) || maxAmount === "0" ? (
+          ) ||
+          // A low native balance is explained by the low-gas banner instead.
+          (maxAmount === "0" && !isLowGas) ? (
           <Text style="12-400" color="error" align="center">
             {isPrivateActive &&
             isExceedingSelectedTokenLimits(amountInCrypto ?? "")

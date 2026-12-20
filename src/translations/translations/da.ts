@@ -186,13 +186,6 @@ const da: TypedTranslations = {
     failure: (action) => `${action} mislykkedes`,
     unshieldPending:
       "Frigivelse sendt. Bubble frigiver stadig dine tokens; din saldo opdateres snart.",
-    privacyMode: "Privatliv",
-    privacyModeValue: "Bubble ERC-7984 (krypteret beløb)",
-    amountEncrypted:
-      "Beløbet er krypteret on-chain. Kun du og modtageren kan dekryptere det.",
-    autoShieldStep: (amount) => `Trin 1: Automatisk beskyttelse af ${amount}`,
-    autoShieldApproval: "inkluderer en engangsgodkendelse af token",
-    transferStep: (step) => `Trin ${step}: Fortrolig overførsel`,
     insufficientBalance: "Beløbet overstiger din offentlige + private saldo",
     privateBalances: "Private saldi",
     poweredBy: "Bubble af Soda Labs",
@@ -211,6 +204,79 @@ const da: TypedTranslations = {
     privateOnlyNotice:
       "Din offentlige saldo er tom, så denne afsendelse bruger din private saldo.",
     stepsTitle: "Trin",
+    privateSend: {
+      // Trin 1: Send-formular
+      publicLabel: "Offentlig",
+      privateLabel: "Privat",
+      locked: "Låst",
+      unlock: "Lås op",
+      readyOneStep: "Klar fra privat saldo · 1 trin",
+      shortTwoSteps: "Privat saldo rækker ikke · 2 trin",
+      insufficient: "Ikke nok saldo til dette beløb",
+      lockedCue:
+        "Lås din private saldo op for at se, hvor mange trin det kræver",
+      toggleTitle: "Send privat",
+      on: "TIL",
+      off: "FRA",
+      toggleSubtitle: "Skjuler overførselsdetaljer on-chain",
+      infoButtonLabel: "Hvad skjuler en privat afsendelse?",
+      infoToday: "I dag krypteres overførselsbeløbet on-chain.",
+      infoFuture:
+        "Fremover udvides privatlivet til anonym afsender og modtager samt skjulte tokentyper.",
+      manage: "Administrer privat saldo",
+      lowGasTitle: (nativeSymbol) =>
+        `Tilføj lidt ${nativeSymbol} til netværksgebyret`,
+      lowGasSubtitle: (fee, nativeSymbol) =>
+        `Der skal bruges ca. ${fee} i ${nativeSymbol}`,
+      topUp: "Fyld op",
+      // Trin 2: Gennemse
+      reviewTitle: "Gennemse privat afsendelse",
+      privacyOn: "Privatliv: TIL",
+      detailsHidden: "Detaljer skjult on-chain",
+      stepsBadge: (count) => (count === 1 ? "1 trin" : `${count} trin`),
+      oneStepNote: "Kun 1 trin, når din private saldo allerede dækker beløbet",
+      approvalNote: (symbol) =>
+        `Din første beskyttelse af ${symbol} kræver også en engangsgodkendelse af token`,
+      from: "Fra",
+      network: "Netværk",
+      networkFee: "Netværksgebyr",
+      confirm: "Bekræft og send privat",
+      back: "Tilbage",
+      // Trintekster (gennemse + fremskridt)
+      approveTitle: "Engangsgodkendelse",
+      approveDescription: (symbol) => `Tillad beskyttelse af ${symbol}`,
+      approveSigning: (symbol) =>
+        `Engangsgodkendelse af token, så ${symbol} kan beskyttes`,
+      shieldTitle: (amount) => `Beskyt ${amount}`,
+      shieldDescription: "Flyt til din private saldo",
+      shieldSigning: (amount) =>
+        `Beskyt ${amount} i din private saldo — midlerne bliver i din wallet`,
+      transferTitle: "Fortrolig overførsel",
+      transferDescription: (amount, recipient) =>
+        `Send ${amount} privat til ${recipient}`,
+      transferSigning: (amount, recipient) =>
+        `Godkend at sende ${amount} privat til ${recipient}. Overførselsdetaljerne forbliver skjult on-chain.`,
+      // Trin 3: Fremskridt
+      progressTitle: "Sender privat",
+      stepOf: (current, total) => `Trin ${current} af ${total}`,
+      action: "Handling",
+      amount: "Beløb",
+      to: "Til",
+      yourPrivateBalance: "Din private saldo",
+      fundsStay: "Midlerne bliver i din wallet, indtil der er underskrevet",
+      statusPreparing: "Forbereder…",
+      statusSigning: "Underskriver…",
+      statusConfirming: "Bekræftes på netværket…",
+      statusDone: "Færdig",
+      statusUpNext: "Næste",
+      failedTitle: "Den private afsendelse gik ikke igennem",
+      retry: "Prøv igen",
+      // Trin 4: Kvittering
+      sentPrivately: "Sendt privat",
+      whatHappened: "Hvad skete der",
+      done: "Færdig",
+      viewOnExplorer: "Se i explorer",
+    },
   },
   send: {
     amount: "Beløb",
@@ -253,6 +319,16 @@ const da: TypedTranslations = {
     },
     toPlaceholderGeneric: "Wallet addresse",
     totalCost: "Udgifter i alt",
+    txErrors: {
+      insufficientGas: (nativeSymbol) =>
+        `Ikke nok ${nativeSymbol} til netværksgebyret. Tilføj lidt ${nativeSymbol} og prøv igen.`,
+      rejected: "Transaktionen blev annulleret.",
+      network: "Netværket svarer ikke. Tjek din forbindelse og prøv igen.",
+      pendingTx:
+        "En anden transaktion behandles stadig. Vent et øjeblik og prøv igen.",
+      reverted: "Netværket afviste transaktionen. Intet blev sendt.",
+      unknown: "Noget gik galt. Prøv venligst igen.",
+    },
   },
   invite: {
     title: "Inviter Venner",

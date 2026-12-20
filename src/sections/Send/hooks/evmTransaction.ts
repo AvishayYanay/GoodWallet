@@ -3,7 +3,7 @@ import { parseUnits } from "ethers/utils"
 import type { SWRConfiguration, SWRResponse } from "swr"
 import useSWR from "swr"
 import { default as useSWRImmutable } from "swr/immutable"
-import { proxy, useSnapshot } from "valtio"
+import { useSnapshot } from "valtio"
 
 import {
   type BroadcastOptions,
@@ -20,10 +20,7 @@ import {
 import { getChainProvider } from "@/chain/provider/provider"
 import { TxDirection } from "@/hooks/useLedger/types"
 import type { PrivateSendPlan } from "@/lib/soda/client"
-import {
-  refreshSodaBalances,
-  useBubbleKeysVersion,
-} from "@/lib/soda/useSodaBalances"
+import { useBubbleKeysVersion } from "@/lib/soda/useSodaBalances"
 import { useSessionContext } from "@/login"
 import { activityHistoryStore } from "@/stores/transactionHistoryStore"
 import { mulWithTokenBalanceUsdPrice } from "@/tokens/utils"
@@ -38,11 +35,6 @@ import {
 
 export const DEFAULT_ERC20_GAS_LIMIT = BigInt(400_000)
 export const DEFAULT_NATIVE_GAS_LIMIT = BigInt(21_000)
-
-/** Progress of an in-flight private send (auto-shield + confidential transfer), for the Send screen. */
-export const privateSendProgress = proxy<{ step: string | undefined }>({
-  step: undefined,
-})
 
 /**
  * The Bubble plan for the current private send: auto-shield deficit, approval need and per-step gas.
@@ -338,9 +330,7 @@ export const useSubmitTransaction = () => {
   const { addPropagatingTx } = useSnapshot(activityHistoryStore)
 
   const isTransactionValid = useIsTransactionValid()
-  const { toAddress } = useFormSnapshot()
-  const amountUnits = useAmountUnits()
-  const { isPrivateActive, bubbleToken, soda } = usePrivateSendState()
+  const { isPrivateActive } = usePrivateSendState()
 
   return useCallback(async () => {
     if (isTransactionValid !== true) {
@@ -348,55 +338,8 @@ export const useSubmitTransaction = () => {
     }
 
     if (isPrivateActive) {
-      if (
-        !amountInCrypto ||
-        amountUnits === undefined ||
-        !toAddress ||
-        !signer ||
-        !selectedToken ||
-        !bubbleToken ||
-        !soda.client
-      ) {
-        throw new Error(`Cannot send private transaction: missing data`)
-      }
-      const client = soda.client
-      const to = normalizeEvmAddress(toAddress, selectedToken.chainId)
-      const setStep = (step: string | undefined) => {
-        privateSendProgress.step = step
-      }
-      try {
-        // ensureOnboarded -> auto-shield deficit (approve + wrap) -> encrypt -> confidentialTransfer
-        const { hash, trxMinedPromise } = await client.sendConfidential(
-          bubbleToken,
-          to,
-          amountUnits,
-          { autoShield: true, onStep: setStep },
-        )
-        setStep("Waiting for the private transfer to confirm")
-        addPropagatingTx({
-          hash,
-          chainId: selectedToken.chainId,
-          method: "Sent (Private)",
-          txDirection: TxDirection.OUTGOING,
-          from: signer.EVM.address,
-          to: to.toLowerCase(),
-          tokenAddress: selectedToken.address,
-          amount: amountInCrypto,
-          timestamp: new Date().getTime() / 1000,
-          isPrivate: true,
-        })
-        return {
-          hash,
-          trxMinedPromise: trxMinedPromise.finally(() => {
-            setStep(undefined)
-            refreshSodaBalances()
-          }),
-        }
-      } catch (e) {
-        setStep(undefined)
-        refreshSodaBalances()
-        throw e
-      }
+      // Private sends run step by step in the Private Send flow (see usePrivateSendRunner).
+      throw new Error(`Private sends go through the Private Send flow`)
     }
 
     if (
@@ -443,10 +386,6 @@ export const useSubmitTransaction = () => {
     selectedNativeToken,
     addPropagatingTx,
     isPrivateActive,
-    bubbleToken,
-    soda.client,
-    toAddress,
-    amountUnits,
   ])
 }
 

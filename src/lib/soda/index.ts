@@ -1,6 +1,8 @@
 export { CONFIDENTIAL_TOKEN_ABI, ERC20_ABI } from "./abi"
 export type {
   BubbleBalances,
+  PhaseReporter,
+  PrivateSendPhase,
   PrivateSendPlan,
   PrivateSendStepKind,
   SodaClientOptions,

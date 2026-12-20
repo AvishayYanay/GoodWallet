@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Button, createToast, updateToast } from "ui"
-import { useSnapshot } from "valtio"
 
 import { normalizeEvmAddress } from "ethers-utils"
 import { AnalyticsEventTypes } from "@/analytics/types"
@@ -30,9 +29,11 @@ import {
   openSendDialog,
   SendConfirmDialog,
 } from "../components/SendConfirmDialog/SendConfirmDialog"
-import { privateSendProgress } from "../hooks/evmTransaction"
 import { resetFormData, useFormSnapshot } from "../hooks/form"
-import { useSelectedTokens } from "../hooks/transaction"
+import { useNetworkFee } from "../hooks/networkFee"
+import { openPrivateReview } from "../hooks/privateSend"
+import { usePrivateSendState, useSelectedTokens } from "../hooks/transaction"
+import { toFriendlyTxError } from "../utils/privateSendUx"
 import { BTCDialogDetails } from "./SendConfirmDialog/BTCDialogDetails"
 import { EVMDialogDetails } from "./SendConfirmDialog/EVMDialogDetails"
 import { SVMDialogDetails } from "./SendConfirmDialog/SVMDialogDetails"
@@ -45,13 +46,8 @@ export function SendReview() {
   const gotoHome = useRouteTransition(`/${locale}`)
 
   const useFormSnap = useFormSnapshot()
-  const {
-    amountInCrypto,
-    amountInSelectedCurrency,
-    toAddress,
-    show,
-    isPrivate,
-  } = useFormSnap
+  const { amountInCrypto, amountInSelectedCurrency, toAddress, show } =
+    useFormSnap
 
   const selectedCurrency = useSelectedCurrency()
 
@@ -62,20 +58,8 @@ export function SendReview() {
   const [isSending, setIsSending] = useState(false)
   const [isValid, setIsValid] = useState(false)
 
-  // Private (Bubble) sends run several steps (unlock, auto-shield, encrypt, transfer): show the current one.
-  const { step: privateStep } = useSnapshot(privateSendProgress)
-  const pendingToast = useRef<{ id: string; message: string }>(undefined)
-  useEffect(() => {
-    const toast = pendingToast.current
-    if (!toast) return
-    updateToast({
-      id: toast.id,
-      message: privateStep
-        ? `${toast.message} · ${privateStep}`
-        : toast.message,
-      status: "pending",
-    })
-  }, [privateStep])
+  const { isPrivateActive } = usePrivateSendState()
+  const { isLow: isLowGas, nativeSymbol } = useNetworkFee()
 
   //TODO : Refactor later, this is a bit ugly but made like this to avoid changing EVM handling too much
   const submitTransaction = useRef<() => Promise<unknown>>(async () => {})
@@ -105,12 +89,10 @@ export function SendReview() {
     )
     const pendingMessage = `${sendTranslations.sending} ${formattedAmount}`
     const toastId = createToast({ message: pendingMessage, status: "pending" })
-    pendingToast.current = { id: toastId, message: pendingMessage }
     setIsSending(true)
     submitTransaction
       .current()
       .then(() => {
-        pendingToast.current = undefined
         const tokenAmount = Number(amountInCrypto)
         const usdAmount =
           Number(amountInSelectedCurrency) * selectedCurrency.usdExchangeRate
@@ -135,7 +117,6 @@ export function SendReview() {
         resetFormData()
       })
       .catch((error) => {
-        pendingToast.current = undefined
         captureEvent({
           type: AnalyticsEventTypes.SendFailed,
           chainId: selectedToken.chainId,
@@ -145,20 +126,22 @@ export function SendReview() {
         })
 
         const msg = `${sendTranslations.sendFailure} ${formattedAmount}`
+        // Explain known failures (e.g. not enough gas) in plain words; raw RPC payloads only go to the console.
+        const friendly = toFriendlyTxError(
+          error,
+          sendTranslations.txErrors,
+          nativeSymbol,
+        )
         updateToast({
           id: toastId,
-          // Private sends fail for specific, actionable reasons (e.g. balance did not cover the transfer).
           message:
-            isPrivate && error instanceof Error
-              ? `${msg}: ${error.message}`
-              : msg,
+            friendly.kind === "unknown" ? msg : `${msg}: ${friendly.message}`,
           status: "error",
           autoClose: false,
         })
         console.error(msg, error)
       })
       .finally(() => {
-        pendingToast.current = undefined
         setSubmitTransaction(async () => {})
         setIsSending(false)
       })
@@ -180,8 +163,9 @@ export function SendReview() {
         variant="solid"
         text={sendTranslations.reviewTxBtnLabel}
         full
-        disabled={!isAddressValid || !isAmountValid || isSending}
-        onClick={handleConfirm}
+        disabled={!isAddressValid || !isAmountValid || isSending || isLowGas}
+        // Private sends get their own Review -> Progress -> Receipt flow instead of the confirm dialog.
+        onClick={isPrivateActive ? openPrivateReview : handleConfirm}
       />
 
       {chainProvider && (

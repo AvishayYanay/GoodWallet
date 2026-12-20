@@ -2,9 +2,10 @@
 import { useEffect, useState } from "react"
 import Image, { type ImageProps } from "next/image"
 import type { ChainId } from "@lifi/sdk"
-import { ChainIcons, Icon } from "ui"
+import { ChainIcons, Icon, Logos } from "ui"
 
 import { getChainIcon } from "../Typo/ChainIcon"
+import { isGoodDollarToken } from "./goodDollarTokens"
 import styles from "./TokenLogo.module.css"
 
 type TokenLogoProps = {
@@ -12,6 +13,24 @@ type TokenLogoProps = {
   address: string
   showChainBadge?: boolean
 } & Pick<ImageProps, "width" | "height" | "alt" | "style">
+
+/** Local G$ icon: the GoodDollar mark in white on GoodDollar blue. */
+const GoodDollarIcon = ({ size, alt }: { size: number; alt?: string }) => (
+  <span
+    role="img"
+    aria-label={alt || "G$"}
+    className={styles.goodDollarIcon}
+    style={{ width: size, height: size }}
+  >
+    <span
+      className={styles.goodDollarMark}
+      style={{
+        maskImage: `url(${Logos.goodDollarLogo.src})`,
+        WebkitMaskImage: `url(${Logos.goodDollarLogo.src})`,
+      }}
+    />
+  </span>
+)
 
 export const TokenLogo = ({
   showChainBadge = true,
@@ -33,6 +52,7 @@ export const TokenLogo = ({
   const imageWidth = Number(width ?? 32)
   const imageHeight = Number(height ?? 32)
   const imageSrc = `/api/tokens/${address}/${chainId}/logo`
+  const isGoodDollar = isGoodDollarToken(chainId, address)
 
   const chainIconName = getChainIcon(chainId)
   const chainIconSrc =
@@ -42,7 +62,9 @@ export const TokenLogo = ({
 
   return (
     <div className={styles.wrapper}>
-      {imageError ? (
+      {isGoodDollar ? (
+        <GoodDollarIcon size={imageWidth} alt={alt} />
+      ) : imageError ? (
         <Icon name="Questionmark" size="big" />
       ) : (
         <Image

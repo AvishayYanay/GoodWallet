@@ -6,7 +6,7 @@ import { formatUnits, type Hex, parseUnits } from "viem"
 
 import { formatTokenAmount } from "@/components/Utils/tokenFormat"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
-import type { BubbleToken } from "@/lib/soda/config"
+import { type BubbleToken, getBubbleNetwork } from "@/lib/soda/config"
 import {
   addPendingUnwrap,
   removePendingUnwrap,
@@ -16,6 +16,7 @@ import {
   refreshSodaBalances,
   useSodaTokenBalance,
 } from "@/lib/soda/useSodaBalances"
+import { toFriendlyTxError } from "@/sections/Send/utils/privateSendUx"
 import { useTranslation } from "@/translations"
 
 import styles from "./Bubble.module.css"
@@ -23,9 +24,6 @@ import styles from "./Bubble.module.css"
 export type ShieldMode = "shield" | "unshield"
 
 const AMOUNT_PATTERN = /^\d*\.?\d*$/
-
-const errorMessage = (e: unknown) =>
-  e instanceof Error ? e.message : String(e)
 
 /**
  * Bottom-sheet panel to move a Bubble token between the public ERC-20 balance and the private ERC-7984 balance,
@@ -45,7 +43,10 @@ export const BubbleShieldDrawer = ({
   symbol?: string
   initialMode?: ShieldMode
 }) => {
-  const t = useTranslation().translations.bubble
+  const { translations } = useTranslation()
+  const t = translations.bubble
+  const txErrors = translations.send.txErrors
+  const nativeSymbol = getBubbleNetwork(token.chainId)?.nativeSymbol ?? ""
   const displaySymbol = symbol ?? token.underlyingSymbol
   const { mutateBalancesForChain } = useTokenBalances()
   const { client, balance, isOnboarded, unlock } = useSodaTokenBalance({
@@ -123,7 +124,9 @@ export const BubbleShieldDrawer = ({
       await task(toastId)
     } catch (e) {
       console.error(`Bubble: ${label} failed`, e)
-      const message = `${t.failure(label)}: ${errorMessage(e)}`
+      // Never surface raw JSON-RPC payloads (e.g. "insufficient funds for gas * price + value").
+      const reason = toFriendlyTxError(e, txErrors, nativeSymbol).message
+      const message = `${t.failure(label)}: ${reason}`
       if (toastId) {
         updateToast({ id: toastId, message, status: "error", autoClose: false })
       } else {

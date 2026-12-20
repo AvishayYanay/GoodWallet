@@ -16,6 +16,28 @@
   animation: pulse 1.5s ease-in-out infinite;
 }
 
+/* Local G$ icon (see goodDollarTokens.ts): white GoodDollar mark on GoodDollar blue. */
+.goodDollarIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: #00b0ff;
+}
+
+.goodDollarMark {
+  width: 62%;
+  height: 62%;
+  background-color: var(--token-white, #fff);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: contain;
+}
+
 @keyframes pulse {
   0%, 100% { opacity: 0.6; }
   50% { opacity: 1; }
