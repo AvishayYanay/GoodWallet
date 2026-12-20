@@ -372,6 +372,17 @@ export type PrivateSendTranslations = PrivateSendStepCopy & {
   lowGasTitle: (nativeSymbol: string) => string
   lowGasSubtitle: (fee: string, nativeSymbol: string) => string
   topUp: string
+  /** "Add CELO on the Celo network" */
+  topUpTitle: (nativeSymbol: string, networkName: string) => string
+  topUpExplanation: (
+    nativeSymbol: string,
+    networkName: string,
+    fee: string,
+  ) => string
+  topUpAddressNote: (networkName: string) => string
+  topUpAddressLabel: (networkName: string) => string
+  topUpScan: (nativeSymbol: string, networkName: string) => string
+  copyAddress: string
   // Step 2: Review
   reviewTitle: string
   privacyOn: string

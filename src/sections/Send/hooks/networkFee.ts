@@ -78,8 +78,7 @@ export const useNetworkFee = () => {
     nativeUnits === 0n ||
     (isPrivateActive
       ? maxGasCost !== undefined && nativeUnits < maxGasCost
-      : // useAmountLimits caps the amount at 0 when the native balance cannot pay the fee.
-        amountLimits?.maxAmount === "0" && hasPublicTokenBalance)
+      : !!amountLimits?.isGasInsufficient && hasPublicTokenBalance)
 
   const nativePriceUsd = prices?.getBy(selectedNativeToken)
   const feeNative =

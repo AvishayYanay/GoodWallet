@@ -1,6 +1,6 @@
 "use client"
 
-import { Icon, type IconName, Text } from "ui"
+import { Icon, type IconName } from "ui"
 import { formatUnits } from "viem"
 
 import { useBubbleUnlock } from "@/components/Bubble/BubbleBalanceSplit"
@@ -19,35 +19,20 @@ import {
 } from "../../utils/privateSendUx"
 import styles from "./PrivateSend.module.css"
 
-const CUE: Record<
-  PrivateReadiness,
-  { className: string; icon: IconName; color: `--${string}` }
-> = {
-  ready: {
-    className: styles.cueReady,
-    icon: "BsCheckCircleFill",
-    color: "--pv-green",
-  },
-  needsShield: {
-    className: styles.cueShort,
-    icon: "BsShieldLock",
-    color: "--pv-slate",
-  },
+const CUE: Record<PrivateReadiness, { className: string; icon: IconName }> = {
+  ready: { className: styles.cueReady, icon: "BsCheckCircleFill" },
+  needsShield: { className: styles.cueShort, icon: "BsShieldLock" },
   insufficient: {
     className: styles.cueInsufficient,
     icon: "BsExclamationCircleFill",
-    color: "--pv-red",
   },
-  locked: {
-    className: styles.cueShort,
-    icon: "BsLockFill",
-    color: "--pv-slate",
-  },
+  locked: { className: styles.cueShort, icon: "BsLockFill" },
 }
 
 /**
- * Public vs. private balance of the selected Bubble token as two distinctly framed pills, plus (with "Send
- * privately" on) whether the send takes 1 step (private balance covers it) or 2 (shield first).
+ * One frameless line under "available to send": "Public: 10 G$ · Private: 0 G$" (private tinted cyan, with an inline
+ * Unlock while it is locked), plus (with "Send privately" on) whether the send takes 1 step (private balance covers
+ * it) or 2 (shield first). Renders nothing unless the selected token is a Bubble token.
  */
 export const PrivateBalances = () => {
   const t = useTranslation().translations.bubble.privateSend
@@ -65,8 +50,7 @@ export const PrivateBalances = () => {
       formatUnits(value, selectedToken.decimals),
       selectedToken.symbol,
     )
-  const publicText =
-    publicUnits !== undefined ? format(publicUnits) : soda.isLoading ? "…" : "—"
+  const publicText = publicUnits !== undefined ? format(publicUnits) : "…"
 
   // `null` private units while unlocked means "still decrypting": no cue until it is known.
   const readiness =
@@ -89,58 +73,53 @@ export const PrivateBalances = () => {
   }
 
   return (
-    <div className={styles.root}>
-      <div className={styles.split}>
-        <div className={`${styles.pill} ${styles.pillPublic}`}>
-          <div className={styles.pillHeader}>
-            <Icon name="BsGlobe" size="small" />
-            <Text style="12-600" color="--pv-slate">
-              {t.publicLabel}
-            </Text>
-          </div>
-          <Text style="14-600" translate="no" truncate>
+    <div className={`${styles.root} ${styles.balances}`}>
+      <p className={styles.balanceLine}>
+        <span className={styles.balancePublic}>
+          {`${t.publicLabel}: `}
+          <span className={styles.balanceValue} translate="no">
             {publicText}
-          </Text>
-        </div>
-
-        <div className={`${styles.pill} ${styles.pillPrivate}`}>
-          <div className={styles.pillHeader}>
-            <Icon
-              name={soda.isOnboarded ? "BsShieldLock" : "BsLockFill"}
-              size="small"
-            />
-            <Text style="12-600" color="--pv-cyan-soft">
-              {t.privateLabel}
-            </Text>
-          </div>
+          </span>
+        </span>
+        <span className={styles.balanceDot} aria-hidden>
+          ·
+        </span>
+        <span className={styles.balancePrivate}>
+          <Icon
+            name={soda.isOnboarded ? "BsShieldLock" : "BsLockFill"}
+            size="small"
+          />
+          {`${t.privateLabel}: `}
           {soda.isOnboarded ? (
-            <Text style="14-600" translate="no" truncate>
+            <span className={styles.balanceValue} translate="no">
               {privateUnits !== null ? format(privateUnits) : "…"}
-            </Text>
+            </span>
           ) : (
             <button
               type="button"
               className={styles.unlockLink}
               disabled={isUnlocking || !soda.client}
-              onClick={unlock}
+              onClick={(e) => {
+                // The amount card focuses its input on click.
+                e.stopPropagation()
+                unlock()
+              }}
             >
               <Icon name="BsUnlockFill" size="small" />
               {isUnlocking ? "…" : t.unlock}
             </button>
           )}
-        </div>
-      </div>
+        </span>
+      </p>
 
       {isPrivate && readiness && (
-        <div
+        <p
           className={`${styles.cue} ${CUE[readiness].className}`}
           role="status"
         >
           <Icon name={CUE[readiness].icon} size="small" />
-          <Text style="12-600" color={CUE[readiness].color}>
-            {cueText[readiness]}
-          </Text>
-        </div>
+          {cueText[readiness]}
+        </p>
       )}
     </div>
   )

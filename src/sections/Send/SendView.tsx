@@ -9,7 +9,6 @@ import { useTranslation } from "@/translations"
 
 import { LowGasBanner } from "./components/PrivateSend/LowGasBanner"
 import { PrivacyToggleCard } from "./components/PrivateSend/PrivacyToggleCard"
-import { PrivateBalances } from "./components/PrivateSend/PrivateBalances"
 import { PrivateSendFlow } from "./components/PrivateSend/PrivateSendFlow"
 import { SendAmount } from "./components/SendAmount"
 import { SendRecipient } from "./components/SendRecipient"
@@ -55,7 +54,6 @@ export default function SendView() {
   return (
     <div className={styles.container}>
       <SendAmount />
-      <PrivateBalances />
       <SendRecipient />
       <PrivacyToggleCard />
       <LowGasBanner />

@@ -227,6 +227,16 @@ const en: TypedTranslations = {
       lowGasSubtitle: (fee, nativeSymbol) =>
         `About ${fee} of ${nativeSymbol} is needed`,
       topUp: "Top up",
+      topUpTitle: (nativeSymbol, networkName) =>
+        `Add ${nativeSymbol} on the ${networkName} network`,
+      topUpExplanation: (nativeSymbol, networkName, fee) =>
+        `Network fees on ${networkName} are paid in ${nativeSymbol} (about ${fee} per transfer). Send ${nativeSymbol} on the ${networkName} network — not Ethereum — to your ${networkName} wallet address below.`,
+      topUpAddressNote: (networkName) =>
+        `${networkName} addresses start with 0x, just like Ethereum. When sending from an exchange or another wallet, make sure to pick the ${networkName} network.`,
+      topUpAddressLabel: (networkName) => `Your ${networkName} address`,
+      topUpScan: (nativeSymbol, networkName) =>
+        `Scan to send ${nativeSymbol} on ${networkName}`,
+      copyAddress: "Copy address",
       // Step 2: Review
       reviewTitle: "Review private send",
       privacyOn: "Privacy: ON",

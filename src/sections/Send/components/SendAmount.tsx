@@ -28,6 +28,7 @@ import {
   useSelectedTokens,
 } from "../hooks/transaction"
 import styles from "../SendView.module.css"
+import { PrivateBalances } from "./PrivateSend/PrivateBalances"
 
 export const SendAmount = (props: { inert?: boolean }) => {
   const { translations } = useTranslation()
@@ -54,6 +55,7 @@ export const SendAmount = (props: { inert?: boolean }) => {
     maxAmount,
     maxAmountSelectedCurrency,
     minAmountSelectedCurrency,
+    isGasInsufficient,
   } = useAmountLimits() ?? {}
   const selectedCurrency = useSelectedCurrency()
   const { prices } = useTokenBalances()
@@ -324,7 +326,7 @@ export const SendAmount = (props: { inert?: boolean }) => {
             amountInCrypto ?? "",
           ) ||
           // A low native balance is explained by the low-gas banner instead.
-          (maxAmount === "0" && !isLowGas) ? (
+          ((isGasInsufficient || maxAmount === "0") && !isLowGas) ? (
           <Text style="12-400" color="error" align="center">
             {isPrivateActive &&
             isExceedingSelectedTokenLimits(amountInCrypto ?? "")
@@ -356,6 +358,7 @@ export const SendAmount = (props: { inert?: boolean }) => {
             </Text>
           </Box>
         )}
+        {props.inert ? null : <PrivateBalances />}
       </Box>
 
       <TokensDrawer

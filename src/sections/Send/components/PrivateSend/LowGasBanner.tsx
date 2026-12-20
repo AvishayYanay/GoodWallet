@@ -1,21 +1,23 @@
 "use client"
 
+import { useState } from "react"
 import { Icon, Text } from "ui"
 
-import { useRouteTransition } from "@/hooks/useRouteTransition"
 import { useTranslation } from "@/translations"
 
 import { useNetworkFee } from "../../hooks/networkFee"
+import { useSelectedTokens } from "../../hooks/transaction"
 import styles from "./PrivateSend.module.css"
+import { TopUpGasDrawer } from "./TopUpGasDrawer"
 
-/** Amber "Add a little CELO for the network fee" banner with a Top up shortcut to Receive. */
+/** Amber "Add a little CELO for the network fee" banner; Top up explains where to send CELO (on Celo) for gas. */
 export const LowGasBanner = () => {
-  const { translations, locale } = useTranslation()
-  const t = translations.bubble.privateSend
+  const t = useTranslation().translations.bubble.privateSend
   const { isLow, nativeSymbol, feeHint } = useNetworkFee()
-  const gotoReceive = useRouteTransition(`/${locale}/receive`)
+  const { selectedToken } = useSelectedTokens()
+  const [topUpOpen, setTopUpOpen] = useState(false)
 
-  if (!isLow || !nativeSymbol) return null
+  if (!isLow || !nativeSymbol || !selectedToken) return null
 
   return (
     <div className={styles.root}>
@@ -34,11 +36,20 @@ export const LowGasBanner = () => {
         <button
           type="button"
           className={styles.topUpButton}
-          onClick={gotoReceive}
+          aria-haspopup="dialog"
+          onClick={() => setTopUpOpen(true)}
         >
           {t.topUp}
         </button>
       </div>
+
+      <TopUpGasDrawer
+        open={topUpOpen}
+        onClose={() => setTopUpOpen(false)}
+        chainId={selectedToken.chainId}
+        nativeSymbol={nativeSymbol}
+        feeHint={feeHint}
+      />
     </div>
   )
 }

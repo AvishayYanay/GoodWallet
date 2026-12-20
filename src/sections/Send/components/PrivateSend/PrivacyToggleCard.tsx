@@ -13,8 +13,9 @@ import { usePrivateSendState, useSelectedTokens } from "../../hooks/transaction"
 import styles from "./PrivateSend.module.css"
 
 /**
- * Single-row "Send privately" toggle card with an (i) explainer, plus the "Manage private balance" button that
- * opens the manual Shield / Unshield drawer. Renders nothing unless the selected token is a Bubble token.
+ * "Send privately" toggle card with an (i) explainer and, below a hairline inside the same card, the "Manage private
+ * balance" row that opens the manual Shield / Unshield drawer. Renders nothing unless the selected token is a Bubble
+ * token.
  */
 export const PrivacyToggleCard = () => {
   const t = useTranslation().translations.bubble.privateSend
@@ -111,22 +112,24 @@ export const PrivacyToggleCard = () => {
             </Text>
           </div>
         )}
-      </div>
 
-      <button
-        type="button"
-        className={styles.manageButton}
-        disabled={!soda.client}
-        onClick={() => setManageOpen(true)}
-      >
-        <span className={styles.manageGear}>
-          <Icon name="BsGearFill" />
-        </span>
-        <span className={styles.manageLabel}>{t.manage}</span>
-        <span className={styles.manageChevron} aria-hidden>
-          <Icon name="BsChevronRight" size="small" />
-        </span>
-      </button>
+        <hr className={styles.manageDivider} />
+        <button
+          type="button"
+          className={styles.manageButton}
+          disabled={!soda.client}
+          aria-haspopup="dialog"
+          onClick={() => setManageOpen(true)}
+        >
+          <span className={styles.manageGear}>
+            <Icon name="BsGearFill" size="small" />
+          </span>
+          <span className={styles.manageLabel}>{t.manage}</span>
+          <span className={styles.manageChevron} aria-hidden>
+            <Icon name="BsChevronRight" size="small" />
+          </span>
+        </button>
+      </div>
 
       <BubbleShieldDrawer
         open={manageOpen}

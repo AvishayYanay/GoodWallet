@@ -32,6 +32,11 @@ import type { TokenBalance, TokenIdentifier } from "@/tokens/types"
 
 import { DECIMALS_FOR_FIAT_DISPLAY } from "../constants"
 import {
+  computeSendLimit,
+  rescaleUnits,
+  resolvePublicBalance,
+} from "../utils/privateSendUx"
+import {
   DEFAULT_ERC20_GAS_LIMIT,
   DEFAULT_NATIVE_GAS_LIMIT,
 } from "./evmTransaction"
@@ -71,9 +76,10 @@ export const useSelectedTokens = () => {
     useTokenBalances()
 
   const selectedToken = tokenId && tokens?.getBy(tokenId)
+  const listedTokenBalance = tokenId && balances?.byChain.getBy(tokenId)
   const selectedTokenBalance =
     tokenId &&
-    (balances?.byChain.getBy(tokenId) ??
+    (listedTokenBalance ??
       (balances
         ? zeroBubbleBalance(selectedToken, prices?.getBy(tokenId))
         : undefined))
@@ -93,9 +99,21 @@ export const useSelectedTokens = () => {
     error,
     selectedToken,
     selectedTokenBalance,
+    /** `selectedTokenBalance` is GoodWallet's live balance (not the zero synthesised for a private-only token). */
+    isSelectedTokenBalanceLive: !!listedTokenBalance,
     selectedNativeToken,
     selectedNativeTokenBalance,
     isSelectedTokenERC20,
+  }
+}
+
+/** A decimal amount string in token units; `undefined` when it cannot be parsed. */
+const toUnits = (amount: string | undefined, decimals: number) => {
+  if (amount === undefined) return undefined
+  try {
+    return parseUnits(amount, decimals)
+  } catch {
+    return undefined
   }
 }
 
@@ -141,19 +159,43 @@ export const useAmountUnits = () => {
  */
 export const usePrivateSendState = () => {
   const { isPrivate } = useFormSnapshot()
-  const { selectedToken, selectedTokenBalance } = useSelectedTokens()
+  const { selectedToken, selectedTokenBalance, isSelectedTokenBalanceLive } =
+    useSelectedTokens()
   const bubbleToken = findBubbleToken(
     selectedToken?.chainId,
     selectedToken?.address,
   )
   const soda = useSodaTokenBalance(bubbleToken ? selectedToken : undefined)
 
-  const publicUnits =
-    soda.balance?.publicBalance ??
-    (selectedToken && selectedTokenBalance
-      ? parseUnits(selectedTokenBalance.amount, selectedToken.decimals)
-      : undefined)
-  const privateUnits = soda.balance?.privateBalance ?? null
+  // Bubble balances are in the wrapper's underlying units; the form works in the wallet token's units.
+  const fromBubbleUnits = (value: bigint) =>
+    bubbleToken && selectedToken
+      ? rescaleUnits(
+          value,
+          bubbleToken.underlyingDecimals,
+          selectedToken.decimals,
+        )
+      : value
+
+  // GoodWallet's live ERC-20 balance is the source of truth for the public side; the Bubble hook's own read is
+  // 0n / stale / missing while it loads or between its 60 s refreshes.
+  const publicUnits = selectedToken
+    ? resolvePublicBalance({
+        walletBalance: toUnits(
+          selectedTokenBalance?.amount,
+          selectedToken.decimals,
+        ),
+        walletBalanceIsLive: isSelectedTokenBalanceLive,
+        bubbleBalance:
+          soda.balance?.publicBalance !== undefined
+            ? fromBubbleUnits(soda.balance.publicBalance)
+            : undefined,
+      })
+    : undefined
+  const privateUnits =
+    soda.balance?.privateBalance != null
+      ? fromBubbleUnits(soda.balance.privateBalance)
+      : null
 
   return {
     isSupported: !!bubbleToken,
@@ -182,7 +224,8 @@ export const useAmountLimits = () => {
   const selectedCurrency = useSelectedCurrency()
 
   const addresses = useSnapshot(sessionState).addresses
-  const { isPrivateActive, spendableUnits } = usePrivateSendState()
+  const { isSupported, isPrivateActive, publicUnits, privateUnits } =
+    usePrivateSendState()
 
   const { data: networkCostNativeUnits, error } = useSWRImmutable(
     selectedToken && isSelectedTokenERC20 !== undefined && addresses
@@ -295,18 +338,30 @@ export const useAmountLimits = () => {
     selectedNativeTokenBalance?.amount ?? "0",
     selectedNativeToken.decimals,
   )
-  if (nativeTokenBalanceUnits < networkCostNativeUnits) {
-    return {
-      minAmount,
-      maxAmount: "0",
-    }
-  }
+  // Too little native token for the fee is surfaced on its own (low-gas banner / fee error). It used to force
+  // `maxAmount` to "0" for every token, which showed "0 G$ available to send" and, with "Send privately" on,
+  // "Amount exceeds your public + private balance" for a wallet holding 10 G$ but not enough CELO.
+  const isGasInsufficient = nativeTokenBalanceUnits < networkCostNativeUnits
 
-  let maxAmount = selectedTokenBalance.amount
-  if (isPrivateActive && spendableUnits !== undefined) {
-    // Inline auto-shield covers any shortfall of the private balance from the public one.
-    maxAmount = formatUnits(spendableUnits, selectedToken.decimals)
-  } else if (!isSelectedTokenERC20 && networkCostNativeUnits !== undefined) {
+  let maxAmount: string
+  if (isSupported && publicUnits !== undefined) {
+    // Bubble token: GoodWallet's live public balance (+ private when sending privately; inline auto-shield covers
+    // any shortfall of the private balance from the public one).
+    const limit = computeSendLimit({
+      publicBalance: publicUnits,
+      privateBalance: privateUnits,
+      isPrivate: isPrivateActive,
+      isNativeToken: !isSelectedTokenERC20,
+      networkFee: networkCostNativeUnits,
+      nativeBalance: nativeTokenBalanceUnits,
+    })
+    maxAmount = formatUnits(limit.maxUnits, selectedToken.decimals)
+  } else if (isSelectedTokenERC20) {
+    maxAmount = selectedTokenBalance.amount
+  } else if (isGasInsufficient) {
+    // Native token: the fee comes out of the amount itself.
+    maxAmount = "0"
+  } else {
     maxAmount = parseAmount(selectedTokenBalance.amount)
       .sub(parseAmount(networkCostNativeUnits, selectedNativeToken.decimals))
       .toString()
@@ -341,5 +396,7 @@ export const useAmountLimits = () => {
     maxAmount,
     minAmountSelectedCurrency,
     maxAmountSelectedCurrency,
+    /** The native balance cannot pay this send's network fee. */
+    isGasInsufficient,
   }
 }

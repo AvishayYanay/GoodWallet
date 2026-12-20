@@ -25,58 +25,67 @@
   width: 100%;
 }
 
-/* ── Public / Private balance split ─────────────────────────── */
+/* ── Public / Private balance line (frameless, under "available to send") ── */
 
-.split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-  width: 100%;
-}
-
-.pill {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-  padding: 8px 12px;
-  border-radius: 12px;
-}
-
-.pillHeader {
-  display: flex;
+.balances {
   align-items: center;
-  gap: 6px;
+  gap: 2px;
 }
 
-.pillPublic {
-  background-color: var(--pv-slate-tint);
-  border: 1px solid var(--pv-slate-border);
+.balanceLine {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  column-gap: 6px;
+  row-gap: 2px;
+  margin: 0;
+  font-size: 12px;
+  line-height: 18px;
+  text-align: center;
+}
+
+.balancePublic {
+  color: var(--text-secondary);
+}
+
+.balancePrivate {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pv-cyan-soft);
+}
+
+.balanceValue {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.balancePublic .balanceValue {
   color: var(--pv-slate);
 }
 
-.pillPrivate {
-  background: linear-gradient(
-    135deg,
-    rgba(34, 211, 238, 0.16),
-    rgba(26, 133, 255, 0.12)
-  );
-  border: 1.5px solid var(--pv-cyan-border);
-  box-shadow: 0 0 14px rgba(34, 211, 238, 0.14);
-  color: var(--pv-cyan-soft);
+.balanceDot {
+  color: var(--text-tertiary, var(--text-secondary));
 }
 
 .unlockLink {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 3px;
   padding: 0;
   background: none;
   border: 0;
-  color: var(--pv-cyan-soft);
-  font-size: 14px;
+  color: var(--pv-cyan);
+  font-size: 12px;
   font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
   cursor: pointer;
+}
+
+.unlockLink:hover {
+  color: var(--pv-cyan-soft);
 }
 
 .unlockLink:disabled {
@@ -84,33 +93,30 @@
   cursor: default;
 }
 
-/* ── Readiness cue ──────────────────────────────────────────── */
+/* ── Readiness cue (small text, no frame) ───────────────────── */
 
 .cue {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 6px 10px;
-  border-radius: 999px;
-  width: fit-content;
+  justify-content: center;
+  gap: 4px;
+  margin: 0;
   max-width: 100%;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 18px;
+  text-align: center;
 }
 
 .cueReady {
-  background-color: rgba(52, 211, 153, 0.1);
-  border: 1px solid rgba(52, 211, 153, 0.35);
   color: var(--pv-green);
 }
 
 .cueShort {
-  background-color: var(--pv-slate-tint);
-  border: 1px solid var(--pv-slate-border);
   color: var(--pv-slate);
 }
 
 .cueInsufficient {
-  background-color: rgba(231, 52, 52, 0.1);
-  border: 1px solid rgba(231, 52, 52, 0.4);
   color: var(--pv-red);
 }
 
@@ -222,35 +228,43 @@
   border: 1px solid rgba(34, 211, 238, 0.25);
 }
 
-/* ── Manage private balance ─────────────────────────────────── */
+/* ── Manage private balance (bottom row of the toggle card) ─── */
+
+.manageDivider {
+  height: 1px;
+  margin: 2px 0 0;
+  border: 0;
+  background-color: rgba(255, 255, 255, 0.08);
+}
 
 .manageButton {
   display: flex;
   align-items: center;
-  gap: 10px;
-  width: 100%;
-  padding: 12px 14px;
-  border-radius: 12px;
-  background-color: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--token-border);
+  gap: 8px;
+  width: calc(100% + 12px);
+  margin: -2px -6px -4px;
+  padding: 6px;
+  border-radius: 10px;
+  background: none;
+  border: 0;
   color: var(--text-main);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   text-align: left;
   cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
   transition: background-color var(--token-duration-fast, 0.15s)
       var(--token-ease, ease),
-    border-color var(--token-duration-fast, 0.15s) var(--token-ease, ease),
-    transform var(--token-duration-fast, 0.15s) var(--token-ease, ease);
+    color var(--token-duration-fast, 0.15s) var(--token-ease, ease);
 }
 
-.manageButton:hover {
+.manageButton:hover:not(:disabled) {
   background-color: rgba(34, 211, 238, 0.08);
-  border-color: var(--pv-cyan-border);
+  color: var(--pv-cyan-soft);
 }
 
-.manageButton:active {
-  transform: scale(0.99);
+.manageButton:active:not(:disabled) {
+  background-color: rgba(34, 211, 238, 0.14);
 }
 
 .manageButton:focus-visible {
@@ -316,6 +330,69 @@
 
 .topUpButton:hover {
   filter: brightness(1.08);
+}
+
+/* ── Top up gas drawer (rendered in a portal: no .root variables) ── */
+
+.topUpHeader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.topUpIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background-color: rgba(251, 191, 36, 0.12);
+  color: #fbbf24;
+}
+
+.topUpQr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.topUpQr svg {
+  width: 168px;
+  height: 168px;
+  border-radius: 12px;
+}
+
+.topUpAddress {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background-color: var(--token-bg-raised);
+  border: 1px solid var(--token-border);
+}
+
+.topUpAddressValue {
+  max-width: 100%;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-main);
+  text-align: center;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.topUpNote {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--text-secondary);
 }
 
 /* ── Review / Progress / Receipt ────────────────────────────── */
@@ -585,10 +662,6 @@
 
 /* Compact phones (390x844 and below) */
 @media (max-width: 400px) {
-  .pill {
-    padding: 7px 10px;
-  }
-
   .toggleCard,
   .card {
     padding: 10px 12px;

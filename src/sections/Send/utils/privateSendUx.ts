@@ -57,6 +57,100 @@ export const getShieldDeficit = ({
 }
 
 // ---------------------------------------------------------------------------
+// Balance sources + send limit
+// ---------------------------------------------------------------------------
+
+/** Converts an amount between two decimal precisions (e.g. Bubble underlying units -> wallet token units). */
+export const rescaleUnits = (
+  value: bigint,
+  fromDecimals: number,
+  toDecimals: number,
+): bigint => {
+  const diff = toDecimals - fromDecimals
+  if (diff === 0) return value
+  return diff > 0 ? value * 10n ** BigInt(diff) : value / 10n ** BigInt(-diff)
+}
+
+export type PublicBalanceSources = {
+  /** GoodWallet's own live ERC-20 balance (what the Home screen shows), in token units. */
+  walletBalance: bigint | undefined
+  /**
+   * Whether `walletBalance` comes from GoodWallet's balance list. `false` when the token is missing from the list
+   * and the Send form synthesised a zero for it (a Bubble token held only privately).
+   */
+  walletBalanceIsLive: boolean
+  /** Public balance read by the Bubble hook; `undefined` while it is loading or failed. */
+  bubbleBalance: bigint | undefined
+}
+
+/**
+ * The public balance the Send form trusts. GoodWallet's live token balance is the source of truth; the Bubble
+ * hook's own read can be stale (refreshed once a minute, kept across revalidations) or still loading, so it only
+ * fills in when GoodWallet does not list the token at all.
+ */
+export const resolvePublicBalance = ({
+  walletBalance,
+  walletBalanceIsLive,
+  bubbleBalance,
+}: PublicBalanceSources): bigint | undefined => {
+  if (walletBalanceIsLive && walletBalance !== undefined) return walletBalance
+  return bubbleBalance ?? walletBalance
+}
+
+export type SendLimitInput = {
+  /** Public balance of the token being sent, in token units. */
+  publicBalance: bigint
+  /** Decrypted private balance; `null` while locked (counts as 0). */
+  privateBalance: bigint | null
+  /** "Send privately" is on: inline auto-shield lets public + private be spent. */
+  isPrivate: boolean
+  /** The token being sent is the chain's native (gas) token. */
+  isNativeToken: boolean
+  /** Network fee of the send, in native units. */
+  networkFee: bigint
+  /** Native (gas) balance, in native units. */
+  nativeBalance: bigint
+}
+
+export type SendLimit = {
+  /** Most the user can send, in token units. */
+  maxUnits: bigint
+  /**
+   * The native balance cannot pay the fee. This is reported on its own (low-gas banner) and never folded into
+   * `maxUnits` for a non-native token: "0 G$ available" for a wallet holding 10 G$ but no CELO is wrong.
+   */
+  isGasInsufficient: boolean
+}
+
+export const computeSendLimit = ({
+  publicBalance,
+  privateBalance,
+  isPrivate,
+  isNativeToken,
+  networkFee,
+  nativeBalance,
+}: SendLimitInput): SendLimit => {
+  const isGasInsufficient = nativeBalance < networkFee
+  if (isPrivate) {
+    return {
+      maxUnits: publicBalance + (privateBalance ?? 0n),
+      isGasInsufficient,
+    }
+  }
+  if (!isNativeToken) return { maxUnits: publicBalance, isGasInsufficient }
+  // Native token: the fee comes out of the same balance.
+  const afterFee = publicBalance - networkFee
+  return {
+    maxUnits: isGasInsufficient || afterFee < 0n ? 0n : afterFee,
+    isGasInsufficient,
+  }
+}
+
+/** Whether `amount` is more than the user can send (0 / no amount never exceeds). */
+export const exceedsSendLimit = (amount: bigint, maxUnits: bigint): boolean =>
+  amount > 0n && amount > maxUnits
+
+// ---------------------------------------------------------------------------
 // Step list + plain-English signing explanations
 // ---------------------------------------------------------------------------
 

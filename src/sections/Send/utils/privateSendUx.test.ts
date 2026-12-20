@@ -6,10 +6,14 @@ import {
   buildPrivateSendSteps,
   classifyPrivateReadiness,
   classifyTxError,
+  computeSendLimit,
+  exceedsSendLimit,
   getPrivateSendStepKinds,
   getShieldDeficit,
   isHumanReadableMessage,
   mergeStepKinds,
+  rescaleUnits,
+  resolvePublicBalance,
   toFriendlyTxError,
 } from "./privateSendUx"
 
@@ -123,6 +127,188 @@ describe("getShieldDeficit", () => {
     expect(getShieldDeficit({ amount: 30n, privateBalance: null })).toBe(30n)
     expect(getShieldDeficit({ amount: 30n, privateBalance: 40n })).toBe(0n)
   })
+})
+
+describe("resolvePublicBalance", () => {
+  it("prefers GoodWallet's live token balance over a stale Bubble 0n", () => {
+    expect(
+      resolvePublicBalance({
+        walletBalance: 10n * G,
+        walletBalanceIsLive: true,
+        bubbleBalance: 0n,
+      }),
+    ).toBe(10n * G)
+  })
+
+  it("uses GoodWallet's balance while the Bubble hook is still loading", () => {
+    expect(
+      resolvePublicBalance({
+        walletBalance: 10n * G,
+        walletBalanceIsLive: true,
+        bubbleBalance: undefined,
+      }),
+    ).toBe(10n * G)
+  })
+
+  it("falls back to Bubble only when GoodWallet does not list the token", () => {
+    expect(
+      resolvePublicBalance({
+        walletBalance: 0n,
+        walletBalanceIsLive: false,
+        bubbleBalance: 3n * G,
+      }),
+    ).toBe(3n * G)
+    expect(
+      resolvePublicBalance({
+        walletBalance: 0n,
+        walletBalanceIsLive: false,
+        bubbleBalance: undefined,
+      }),
+    ).toBe(0n)
+    expect(
+      resolvePublicBalance({
+        walletBalance: undefined,
+        walletBalanceIsLive: false,
+        bubbleBalance: undefined,
+      }),
+    ).toBeUndefined()
+  })
+})
+
+describe("rescaleUnits", () => {
+  it("converts between decimal precisions", () => {
+    expect(rescaleUnits(10n * G, 18, 18)).toBe(10n * G)
+    expect(rescaleUnits(10n * 10n ** 6n, 6, 18)).toBe(10n * G)
+    expect(rescaleUnits(10n * G, 18, 2)).toBe(1000n)
+  })
+})
+
+describe("computeSendLimit", () => {
+  const CELO = 10n ** 18n
+  const gasPrice = 25n * 10n ** 9n
+  const privateFee = gasPrice * 1_500_000n
+
+  it("10 G$ public, 0 private, no CELO: 10 G$ is still available and 10 does not exceed it", () => {
+    const limit = computeSendLimit({
+      publicBalance: 10n * G,
+      privateBalance: 0n,
+      isPrivate: true,
+      isNativeToken: false,
+      networkFee: privateFee,
+      nativeBalance: 0n,
+    })
+    expect(limit.maxUnits).toBe(10n * G)
+    // Gas is reported separately (low-gas banner), not as "exceeds your balance".
+    expect(limit.isGasInsufficient).toBe(true)
+    expect(exceedsSendLimit(10n * G, limit.maxUnits)).toBe(false)
+    expect(exceedsSendLimit(10n * G + 1n, limit.maxUnits)).toBe(true)
+  })
+
+  it("10 G$ public with CELO for gas, private locked", () => {
+    const limit = computeSendLimit({
+      publicBalance: 10n * G,
+      privateBalance: null,
+      isPrivate: true,
+      isNativeToken: false,
+      networkFee: privateFee,
+      nativeBalance: CELO,
+    })
+    expect(limit).toEqual({ maxUnits: 10n * G, isGasInsufficient: false })
+    expect(exceedsSendLimit(10n * G, limit.maxUnits)).toBe(false)
+  })
+
+  it("adds the private balance for a private send", () => {
+    expect(
+      computeSendLimit({
+        publicBalance: 10n * G,
+        privateBalance: 5n * G,
+        isPrivate: true,
+        isNativeToken: false,
+        networkFee: 1n,
+        nativeBalance: CELO,
+      }).maxUnits,
+    ).toBe(15n * G)
+  })
+
+  it("is the public balance for a public ERC-20 send, even without gas", () => {
+    expect(
+      computeSendLimit({
+        publicBalance: 10n * G,
+        privateBalance: 5n * G,
+        isPrivate: false,
+        isNativeToken: false,
+        networkFee: privateFee,
+        nativeBalance: 0n,
+      }),
+    ).toEqual({ maxUnits: 10n * G, isGasInsufficient: true })
+  })
+
+  it("subtracts the fee from a native-token send and floors at zero", () => {
+    expect(
+      computeSendLimit({
+        publicBalance: CELO,
+        privateBalance: null,
+        isPrivate: false,
+        isNativeToken: true,
+        networkFee: 1000n,
+        nativeBalance: CELO,
+      }).maxUnits,
+    ).toBe(CELO - 1000n)
+    expect(
+      computeSendLimit({
+        publicBalance: 500n,
+        privateBalance: null,
+        isPrivate: false,
+        isNativeToken: true,
+        networkFee: 1000n,
+        nativeBalance: 500n,
+      }),
+    ).toEqual({ maxUnits: 0n, isGasInsufficient: true })
+  })
+})
+
+describe("10 G$ public / 0 private end to end (CEO report)", () => {
+  // What usePrivateSendState + useAmountLimits do: resolve the public balance, then the limit, then validate.
+  const run = (bubbleBalance: bigint | undefined, nativeBalance: bigint) => {
+    const publicBalance = resolvePublicBalance({
+      walletBalance: 10n * G,
+      walletBalanceIsLive: true,
+      bubbleBalance,
+    })
+    if (publicBalance === undefined) throw new Error("no public balance")
+    const limit = computeSendLimit({
+      publicBalance,
+      privateBalance: 0n,
+      isPrivate: true,
+      isNativeToken: false,
+      networkFee: 25n * 10n ** 9n * 1_500_000n,
+      nativeBalance,
+    })
+    return { publicBalance, limit }
+  }
+
+  for (const [label, bubbleBalance] of [
+    ["Bubble hook returns 0n", 0n],
+    ["Bubble hook still loading", undefined],
+    ["Bubble hook agrees", 10n * G],
+  ] as const) {
+    for (const nativeBalance of [0n, 10n ** 18n]) {
+      it(`${label}, ${nativeBalance === 0n ? "no" : "some"} CELO`, () => {
+        const { publicBalance, limit } = run(bubbleBalance, nativeBalance)
+        expect(publicBalance).toBe(10n * G)
+        expect(limit.maxUnits).toBe(10n * G)
+        expect(exceedsSendLimit(10n * G, limit.maxUnits)).toBe(false)
+        // Private 0 -> the send shields first: 2 steps, not "insufficient".
+        expect(
+          classifyPrivateReadiness({
+            amount: 10n * G,
+            publicBalance,
+            privateBalance: 0n,
+          }),
+        ).toBe("needsShield")
+      })
+    }
+  }
 })
 
 describe("private send steps", () => {

@@ -229,6 +229,16 @@ const da: TypedTranslations = {
       lowGasSubtitle: (fee, nativeSymbol) =>
         `Der skal bruges ca. ${fee} i ${nativeSymbol}`,
       topUp: "Fyld op",
+      topUpTitle: (nativeSymbol, networkName) =>
+        `Tilføj ${nativeSymbol} på ${networkName}-netværket`,
+      topUpExplanation: (nativeSymbol, networkName, fee) =>
+        `Netværksgebyrer på ${networkName} betales i ${nativeSymbol} (ca. ${fee} pr. overførsel). Send ${nativeSymbol} på ${networkName}-netværket — ikke Ethereum — til din ${networkName}-wallet-adresse nedenfor.`,
+      topUpAddressNote: (networkName) =>
+        `${networkName}-adresser starter med 0x ligesom Ethereum. Når du sender fra en børs eller en anden wallet, skal du vælge ${networkName}-netværket.`,
+      topUpAddressLabel: (networkName) => `Din ${networkName}-adresse`,
+      topUpScan: (nativeSymbol, networkName) =>
+        `Scan for at sende ${nativeSymbol} på ${networkName}`,
+      copyAddress: "Kopiér adresse",
       // Trin 2: Gennemse
       reviewTitle: "Gennemse privat afsendelse",
       privacyOn: "Privatliv: TIL",
