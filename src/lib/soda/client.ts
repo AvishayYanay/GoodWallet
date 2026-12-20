@@ -22,7 +22,12 @@ import {
 } from "viem"
 
 import { getViemClient } from "@/chain/provider/EVM/viemClients"
-import { estimateGasLimit, estimateTypeAndFees, sendTx } from "@/ethers-utils"
+import {
+  estimateGasLimit,
+  estimateTypeAndFees,
+  getEthersProvider,
+  sendTx,
+} from "@/ethers-utils"
 import type { EVMSigner } from "@/login/types"
 
 import { CONFIDENTIAL_TOKEN_ABI, ERC20_ABI } from "./abi"
@@ -49,6 +54,7 @@ import {
   withGasHeadroom,
 } from "./fees"
 import { createSessionKeyStore, type UserKeyStore } from "./keyStore"
+import { retryOnStaleNonce, waitForNonceAbove } from "./nonce"
 import { type BubbleProxyClient, createBubbleProxyClient } from "./proxy"
 
 /**
@@ -429,16 +435,33 @@ export class SodaClient {
   // Writes (through GoodWallet's sendTx)
   // ---------------------------------------------------------------------------
 
-  /** Signs and broadcasts `data` to `to` with GoodWallet's signer; returns the hash once broadcast. */
+  /**
+   * Signs and broadcasts `data` to `to` with GoodWallet's signer; returns the hash once broadcast.
+   *
+   * A load-balanced RPC can answer the nonce read with a node still behind the previous step's block, so the
+   * broadcast is retried (signed afresh, see ./nonce) after a stale-nonce error.
+   */
   async #send(to: Address, data: Hex, fallbackGas: bigint): Promise<Hash> {
     const chainId = this.network.chainId
     const gasLimit = (await this.#estimate(to, data)) ?? fallbackGas
-    const broadcastOptions = await estimateTypeAndFees(chainId)
-    const { hash, trxMinedPromise } = await sendTx(
-      this.#signer,
-      gasLimit,
-      { chainId, to, data, value: 0n },
-      broadcastOptions,
+    const { hash, trxMinedPromise } = await retryOnStaleNonce(
+      async () => {
+        // Fresh per attempt: `sendTx` scales the fees in place when it decides to replace a pending transaction.
+        const broadcastOptions = await estimateTypeAndFees(chainId)
+        return sendTx(
+          this.#signer,
+          gasLimit,
+          { chainId, to, data, value: 0n },
+          broadcastOptions,
+        )
+      },
+      {
+        onRetry: (error, attempt) =>
+          console.warn(
+            `Bubble: stale nonce on broadcast, retrying (${attempt})`,
+            error,
+          ),
+      },
     )
     // Confirmation is tracked through the viem client below; keep a revert from surfacing as unhandled.
     trxMinedPromise.catch(() => {})
@@ -447,7 +470,8 @@ export class SodaClient {
 
   /**
    * Waits for the receipt and, unless `waitForNonce` is false (last transaction of a flow), for the RPC's nonce to
-   * catch up so the next `sendTx` picks a fresh nonce.
+   * catch up so the next `sendTx` picks a fresh nonce: both the `latest` and `pending` counts, on both the viem client
+   * and the ethers provider `sendTx` reads its nonce from (separate connections, possibly different backend nodes).
    */
   async #confirm(
     hash: Hash,
@@ -464,16 +488,31 @@ export class SodaClient {
     if (!waitForNonce) return receipt
     try {
       const tx = await this.publicClient.getTransaction({ hash })
-      for (let attempt = 0; attempt < 15; attempt++) {
-        const latest = await this.publicClient.getTransactionCount({
-          address: this.account,
-          blockTag: "latest",
-        })
-        if (latest > tx.nonce) break
-        await sleep(1000)
+      const ethersProvider = getEthersProvider(this.network.chainId)
+      const caughtUp = await waitForNonceAbove(
+        [
+          () =>
+            this.publicClient.getTransactionCount({
+              address: this.account,
+              blockTag: "latest",
+            }),
+          () =>
+            this.publicClient.getTransactionCount({
+              address: this.account,
+              blockTag: "pending",
+            }),
+          () => ethersProvider.getTransactionCount(this.account, "latest"),
+          () => ethersProvider.getTransactionCount(this.account, "pending"),
+        ],
+        tx.nonce,
+      )
+      if (!caughtUp) {
+        console.warn(
+          `Bubble: RPC nonce did not advance past ${tx.nonce} after ${hash}`,
+        )
       }
     } catch {
-      // Best effort: a lagging node only makes the next send slower.
+      // Best effort: a lagging node only makes the next send slower (`#send` retries stale-nonce errors).
     }
     return receipt
   }
