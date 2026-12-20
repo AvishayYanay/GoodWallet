@@ -189,7 +189,6 @@ const en: TypedTranslations = {
       "Move public tokens into your private balance. The shielded amount is visible on-chain; private transfers from it are not.",
     unshieldDescription:
       "Move tokens from your private balance back to your public balance.",
-    available: (amount) => `${amount} available`,
     max: "MAX",
     cancel: "Cancel",
     success: (action, amount) => `${action}: ${amount}`,
@@ -303,7 +302,6 @@ const en: TypedTranslations = {
   },
   send: {
     amount: "Amount",
-    availableFunds: "available to send",
     cancelBtnLabel: "Cancel",
     clearBtnLabel: "Clear",
     closeBtnLabel: "Close",

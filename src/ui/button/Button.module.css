@@ -223,6 +223,8 @@
   min-width: 50px;
   padding-inline: 16px;
   border-radius: 999px;
+  /* Pills can carry a value (e.g. "MAX 58.06"): keep it on one line. */
+  white-space: nowrap;
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;

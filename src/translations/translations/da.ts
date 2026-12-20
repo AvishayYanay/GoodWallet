@@ -190,7 +190,6 @@ const da: TypedTranslations = {
       "Flyt offentlige tokens til din private saldo. Det beskyttede beløb er synligt on-chain; private overførsler derfra er ikke.",
     unshieldDescription:
       "Flyt tokens fra din private saldo tilbage til din offentlige saldo.",
-    available: (amount) => `${amount} tilgængelig`,
     max: "MAX",
     cancel: "Annuller",
     success: (action, amount) => `${action}: ${amount}`,
@@ -304,7 +303,6 @@ const da: TypedTranslations = {
   },
   send: {
     amount: "Beløb",
-    availableFunds: "tilgængelig til at blive sendt",
     cancelBtnLabel: "Annuller",
     clearBtnLabel: "Ryd",
     closeBtnLabel: "Luk",

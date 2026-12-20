@@ -216,7 +216,6 @@ export type InstallAppTranslations = {
 
 export type SendTranslations = {
   amount: string
-  availableFunds: string
   cancelBtnLabel: string
   clearBtnLabel: string
   closeBtnLabel: string
@@ -341,7 +340,6 @@ export type BubbleTranslations = {
   unshieldTitle: (symbol: string) => string
   shieldDescription: string
   unshieldDescription: string
-  available: (amount: string) => string
   max: string
   cancel: string
   success: (action: string, amount: string) => string

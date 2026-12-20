@@ -4,7 +4,10 @@ import { formatUnits, parseUnits } from "viem"
 
 import { getChainProvider } from "@/chain/provider/provider"
 import { TokenLogo } from "@/components/TokenLogo/TokenLogo"
-import { formatTokenAmount } from "@/components/Utils/tokenFormat"
+import {
+  formatMaxLabel,
+  formatTokenAmount,
+} from "@/components/Utils/tokenFormat"
 import { isAmountSafe, parseAmount } from "@/ethers-utils"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
 import { findBubbleToken } from "@/lib/soda/config"
@@ -246,7 +249,19 @@ export const SendAmount = (props: { inert?: boolean }) => {
 
           <Button
             variant="pill"
-            text={sendTranslations.max}
+            // The available amount lives on the pill. In crypto mode the token symbol is right beside it
+            // (token selector); in fiat mode the currency symbol is added so the number is unambiguous.
+            text={
+              !selectedToken
+                ? sendTranslations.max
+                : show === "crypto"
+                  ? formatMaxLabel(sendTranslations.max, maxAmount)
+                  : formatMaxLabel(
+                      sendTranslations.max,
+                      maxAmountSelectedCurrency,
+                      selectedCurrency.symbol,
+                    )
+            }
             disabled={
               !selectedToken || !maxAmount || amountInCrypto === maxAmount
             }
@@ -340,24 +355,7 @@ export const SendAmount = (props: { inert?: boolean }) => {
           <Text style="12-400" color="error" align="center">
             {sendTranslations.lessThanMinimumAmount}
           </Text>
-        ) : (
-          <Box width="content" gap="small">
-            <Icon name={isPrivateActive ? "BsShieldLock" : "BsWallet2"} />
-            <Text style="12-400" color="text-soft" align="center">
-              {show === "crypto" && maxAmount ? (
-                <span translate="no">
-                  {formatTokenAmount(maxAmount, selectedToken.symbol)}
-                </span>
-              ) : null}
-              {show === "selectedCurrency" ? (
-                <span translate="no">
-                  {`${maxAmountSelectedCurrency} ${selectedCurrency.symbol}`}
-                </span>
-              ) : null}{" "}
-              {sendTranslations.availableFunds}
-            </Text>
-          </Box>
-        )}
+        ) : null}
         {props.inert ? null : <PrivateBalances />}
       </Box>
 

@@ -15,10 +15,19 @@
   gap: 10px;
   align-items: center;
   cursor: pointer;
+  /* Let a long token name give way to the MAX pill (which now carries the amount) on narrow screens. */
+  min-width: 0;
 }
 
 .sendAmountTokenInfo {
   width: fit-content;
+  min-width: 0;
+
+  & > * {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 }
 
 .sendAmountInputWrapper {

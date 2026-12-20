@@ -4,7 +4,10 @@ import { useEffect, useState } from "react"
 import { Box, Button, createToast, Drawer, Icon, Text, updateToast } from "ui"
 import { formatUnits, type Hex, parseUnits } from "viem"
 
-import { formatTokenAmount } from "@/components/Utils/tokenFormat"
+import {
+  formatMaxLabel,
+  formatTokenAmount,
+} from "@/components/Utils/tokenFormat"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
 import { type BubbleToken, getBubbleNetwork } from "@/lib/soda/config"
 import {
@@ -344,23 +347,18 @@ export const BubbleShieldDrawer = ({
               </Text>
               <Button
                 variant="pill"
-                text={t.max}
+                // The available amount lives on the pill itself; the symbol sits right beside it.
+                text={formatMaxLabel(t.max, availableText)}
                 disabled={busy || !availableText || available === 0n}
                 onClick={() => availableText && setAmount(availableText)}
               />
             </div>
 
-            <Text
-              style="12-400"
-              color={exceeds ? "error" : "text-soft"}
-              translate="no"
-            >
-              {exceeds
-                ? t.insufficientBalance
-                : availableText !== undefined
-                  ? t.available(formatTokenAmount(availableText, displaySymbol))
-                  : "…"}
-            </Text>
+            {exceeds && (
+              <Text style="12-400" color="error">
+                {t.insufficientBalance}
+              </Text>
+            )}
 
             <Button
               variant="solid"
