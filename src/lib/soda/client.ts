@@ -11,6 +11,7 @@ import {
   type Address,
   concatBytes,
   encodeFunctionData,
+  formatUnits,
   getAddress,
   type Hash,
   type Hex,
@@ -19,6 +20,7 @@ import {
   type PublicClient,
   parseEventLogs,
   type TransactionReceipt,
+  TransactionReceiptNotFoundError,
 } from "viem"
 
 import { getViemClient } from "@/chain/provider/EVM/viemClients"
@@ -30,7 +32,7 @@ import {
 } from "@/ethers-utils"
 import type { EVMSigner } from "@/login/types"
 
-import { CONFIDENTIAL_TOKEN_ABI, ERC20_ABI } from "./abi"
+import { CONFIDENTIAL_TOKEN_ABI, ERC20_ABI, GCACL_ABI } from "./abi"
 import {
   type BubbleNetwork,
   type BubbleToken,
@@ -56,6 +58,12 @@ import {
 import { createSessionKeyStore, type UserKeyStore } from "./keyStore"
 import { retryOnStaleNonce, waitForNonceAbove } from "./nonce"
 import { type BubbleProxyClient, createBubbleProxyClient } from "./proxy"
+import {
+  type ConfidentialTransferInfo,
+  normalizeTxHash,
+  parseConfidentialTransferFromReceipt,
+  ShareError,
+} from "./sharing"
 
 /**
  * Gas limits used when `eth_estimateGas` cannot simulate the call: `wrap` before the approval is mined,
@@ -178,6 +186,30 @@ export type SodaClientOptions = {
 
 const isSameAddress = (a: string, b: string) =>
   a.toLowerCase() === b.toLowerCase()
+
+export type ShareTransactionResult = ConfidentialTransferInfo & {
+  viewer: Address
+  /** The viewer could already decrypt the amount (e.g. the recipient): no permit was sent. */
+  alreadyPermitted: boolean
+  /** The `GCACL.permit` transaction, when one was sent. */
+  permitTxHash?: Hash
+}
+
+export type VerifySharedTransactionResult = ConfidentialTransferInfo & {
+  /** The account the permission was checked for (this client's account). */
+  viewer: Address
+} & (
+    | { permitted: false }
+    | { permitted: true; needsUnlock: true }
+    | {
+        permitted: true
+        needsUnlock: false
+        /** Decrypted amount, in underlying ERC-20 units. */
+        amountUnits: bigint
+        /** `amountUnits` formatted with the underlying decimals. */
+        formattedAmount: string
+      }
+  )
 
 /** A confirmed confidential transfer moved zero (the private balance did not cover it): sending again is safe. */
 export class NothingSentError extends Error {
@@ -843,10 +875,138 @@ export class SodaClient {
     return { status: "timeout", paidAmount: null }
   }
 
+  // ---------------------------------------------------------------------------
+  // Direct on-chain sharing (GCACL)
+  // ---------------------------------------------------------------------------
+
+  /** The confidential transfer `txHash` made on this network, with its block time. */
+  async inspectConfidentialTransfer(
+    txHash: Hash,
+  ): Promise<ConfidentialTransferInfo> {
+    const hash = normalizeTxHash(txHash)
+    if (!hash) {
+      throw new ShareError("invalidHash", "Enter a valid transaction hash.")
+    }
+    let receipt: TransactionReceipt
+    try {
+      receipt = await this.publicClient.getTransactionReceipt({ hash })
+    } catch (e) {
+      if (
+        e instanceof TransactionReceiptNotFoundError ||
+        (e instanceof Error && e.name === "TransactionReceiptNotFoundError")
+      ) {
+        throw new ShareError(
+          "txNotFound",
+          `Transaction ${hash} was not found on ${this.network.chainName}.`,
+        )
+      }
+      throw e
+    }
+    const transfer = parseConfidentialTransferFromReceipt(receipt, this.network)
+    if (!transfer) {
+      throw new ShareError(
+        "notConfidentialTransfer",
+        "This transaction is not a Bubble private transfer.",
+      )
+    }
+    const block = await this.publicClient.getBlock({
+      blockNumber: transfer.blockNumber,
+    })
+    return { ...transfer, timestamp: Number(block.timestamp) }
+  }
+
+  /** `GCACL.isPermitted(handle, viewer)`: whether `viewer` may decrypt the encrypted value behind `handle`. */
+  async isHandlePermitted(
+    handle: bigint | Hex,
+    viewer: Address,
+  ): Promise<boolean> {
+    return this.publicClient.readContract({
+      address: this.network.gcAcl,
+      abi: GCACL_ABI,
+      functionName: "isPermitted",
+      args: [BigInt(handle), getAddress(viewer)],
+    })
+  }
+
+  /**
+   * Grants `viewer` read access to the amount of the private transfer `txHash` (that one handle only) with
+   * `GCACL.permit`. Skips the transaction when the viewer already has access (e.g. the recipient).
+   */
+  async shareTransaction(
+    txHash: Hash,
+    viewer: Address | string,
+  ): Promise<ShareTransactionResult> {
+    if (!isAddress(viewer)) {
+      throw new ShareError("invalidViewer", "Enter a valid wallet address.")
+    }
+    const viewerAddress = getAddress(viewer)
+    const info = await this.inspectConfidentialTransfer(txHash)
+    if (await this.isHandlePermitted(info.handleBigInt, viewerAddress)) {
+      return { ...info, viewer: viewerAddress, alreadyPermitted: true }
+    }
+    if (!(await this.isHandlePermitted(info.handleBigInt, this.account))) {
+      throw new ShareError(
+        "notAllowedToShare",
+        "Only the sender or recipient of this transfer can share it.",
+      )
+    }
+    const permitTxHash = await this.#send(
+      this.network.gcAcl,
+      encodeFunctionData({
+        abi: GCACL_ABI,
+        functionName: "permit",
+        args: [info.handleBigInt, viewerAddress],
+      }),
+      FALLBACK_GAS.permit,
+    )
+    await this.#confirm(permitTxHash, { waitForNonce: false })
+    return {
+      ...info,
+      viewer: viewerAddress,
+      permitTxHash,
+      alreadyPermitted: false,
+    }
+  }
+
+  /**
+   * Checks on chain whether this account may read the private transfer `txHash` and, when it may and the private
+   * key is unlocked (or `autoUnlock` onboards it), decrypts the exact amount through the Bubble proxy.
+   */
+  async verifySharedTransaction(
+    txHash: Hash,
+    options: { autoUnlock?: boolean; onStep?: StepReporter } = {},
+  ): Promise<VerifySharedTransactionResult> {
+    const info = await this.inspectConfidentialTransfer(txHash)
+    const viewer = this.account
+    const permitted = await this.isHandlePermitted(info.handleBigInt, viewer)
+    if (!permitted) return { ...info, viewer, permitted: false }
+    if (!this.isOnboarded()) {
+      if (!options.autoUnlock) {
+        return { ...info, viewer, permitted: true, needsUnlock: true }
+      }
+      await this.ensureOnboarded(options.onStep)
+    }
+    const amountUnits = toUnderlyingUnits(
+      info.token,
+      await this.decryptHandle(info.handleBigInt),
+    )
+    return {
+      ...info,
+      viewer,
+      permitted: true,
+      needsUnlock: false,
+      amountUnits,
+      formattedAmount: formatUnits(amountUnits, info.token.underlyingDecimals),
+    }
+  }
+
   explorerTxUrl(hash: Hash): string {
     return `${this.network.explorerUrl.replace(/\/+$/, "")}/tx/${hash}`
   }
 }
+
+/** The Bubble client under its product name. */
+export { SodaClient as BubbleClient }
 
 const clients = new WeakMap<EVMSigner, Map<number, SodaClient>>()
 

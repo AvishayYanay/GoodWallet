@@ -43,6 +43,8 @@ export type BubbleNetwork = {
    * key for the same account, so keys are stored per environment.
    */
   readonly keyEnvironment: string
+  /** GCACL: the access list whose `permit` / `isPermitted` grant and check read access to an encrypted handle. */
+  readonly gcAcl: Address
   readonly tokens: readonly BubbleToken[]
 }
 
@@ -69,6 +71,7 @@ export const CELO_BUBBLE: BubbleNetwork = {
   explorerUrl: "https://celoscan.io",
   proxyUrl: BUBBLE_CELO_PROXY_PATH,
   keyEnvironment: new URL(BUBBLE_CELO_PROXY_UPSTREAM).host,
+  gcAcl: getAddress("0x6d367E9D7e160a38dd593D1D41Eb3c9D4f8930a6"),
   tokens: [
     celoToken(
       "0x9b58A8555F347E1815ad1Baebf7F7b45a27d9bc6",
@@ -126,6 +129,18 @@ export const findBubbleToken = (
   const needle = underlying.toLowerCase()
   return getBubbleNetwork(chainId)?.tokens.find(
     (token) => token.underlying.toLowerCase() === needle,
+  )
+}
+
+/** The Bubble token whose ERC-7984 wrapper is `confidential` on `chainId` (address match is case-insensitive). */
+export const findBubbleTokenByConfidential = (
+  chainId: number | undefined,
+  confidential: string | undefined,
+): BubbleToken | undefined => {
+  if (!confidential) return undefined
+  const needle = confidential.toLowerCase()
+  return getBubbleNetwork(chainId)?.tokens.find(
+    (token) => token.confidential.toLowerCase() === needle,
   )
 }
 

@@ -1,15 +1,18 @@
-export { CONFIDENTIAL_TOKEN_ABI, ERC20_ABI } from "./abi"
+export { CONFIDENTIAL_TOKEN_ABI, ERC20_ABI, GCACL_ABI } from "./abi"
 export type {
   BubbleBalances,
   PhaseReporter,
   PrivateSendPhase,
   PrivateSendPlan,
   PrivateSendStepKind,
+  ShareTransactionResult,
   SodaClientOptions,
   StepReporter,
   UnshieldResult,
+  VerifySharedTransactionResult,
 } from "./client"
 export {
+  BubbleClient,
   FALLBACK_GAS,
   getSodaClient,
   NothingSentError,
@@ -23,6 +26,7 @@ export {
   CELO_MAINNET_CHAIN_ID,
   DEFAULT_CELO_RPC_URL,
   findBubbleToken,
+  findBubbleTokenByConfidential,
   getBubbleNetwork,
   getBubbleTokenByAddress,
   isBubbleSupported,
@@ -50,3 +54,17 @@ export { clearBubbleKeys, createSessionKeyStore } from "./keyStore"
 export type { PendingUnwrap } from "./pendingUnwraps"
 export type { BubbleProxyClient } from "./proxy"
 export { BubbleProxyError, createBubbleProxyClient } from "./proxy"
+export type {
+  ConfidentialTransferInfo,
+  ConfidentialTransferLog,
+  ShareErrorCode,
+} from "./sharing"
+export {
+  buildShareLink,
+  isTxHash,
+  normalizeTxHash,
+  parseConfidentialTransferFromReceipt,
+  parseShareTxParam,
+  SHARE_TX_PARAM,
+  ShareError,
+} from "./sharing"

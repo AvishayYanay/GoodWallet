@@ -26,6 +26,8 @@ export type ActivityHistoryItem = {
   showChainName: boolean
   /** Sent through Bubble ERC-7984: the amount is hidden on-chain. */
   isPrivate?: boolean
+  /** A Bubble private transfer (not a shield / unshield): its amount can be shared with a viewer. */
+  isPrivateTransfer?: boolean
 }
 
 type ActivityHistoryItemProps = {

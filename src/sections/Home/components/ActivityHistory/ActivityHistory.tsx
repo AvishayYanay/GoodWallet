@@ -11,9 +11,14 @@ import { AnalyticsEventTypes } from "@/analytics/types"
 import { useAnalytics } from "@/analytics/useAnalytics"
 import { CELO_CHAIN_ID } from "@/chain/chain-ids"
 import { AVAILABLE_CHAINS_IDS, getChainName } from "@/chain/chains"
+import {
+  BubbleShareDrawer,
+  type ShareDrawerTab,
+} from "@/components/Bubble/BubbleShareDrawer"
 import { LoadingSpinner } from "@/components/Snippet/LoadingSpinner"
 import { type Tx, TxDirection } from "@/hooks/useLedger/types"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
+import { getBubbleNetwork } from "@/lib/soda/config"
 import { useSessionContext } from "@/login"
 import { SHIELDED_METHOD, UNSHIELDED_METHOD } from "@/stores/localActivity"
 import { activityHistoryStore } from "@/stores/transactionHistoryStore"
@@ -31,6 +36,11 @@ export const ActivityHistory = () => {
   const [isOpen, setIsOpen] = useState(false)
   const [isChainSelectorOpen, setIsChainSelectorOpen] = useState(false)
   const [item, setItem] = useState<ActivityHistoryItem>()
+  const [shareDrawer, setShareDrawer] = useState<{
+    open: boolean
+    tab: ShareDrawerTab
+    txHash?: string
+  }>({ open: false, tab: "share" })
   const { isLoading, refreshHistory } = useSnapshot(activityHistoryStore)
   const perChain = useSnapshot(activityHistoryStore).perChain
   const { tokens, prices } = useTokenBalances()
@@ -124,6 +134,11 @@ export const ActivityHistory = () => {
             incoming: tx.txDirection === TxDirection.INCOMING,
             showChainName: selectedChainId === null,
             isPrivate: tx.isPrivate,
+            isPrivateTransfer:
+              !!tx.isPrivate &&
+              getBubbleNetwork(tx.chainId) !== undefined &&
+              tx.method !== SHIELDED_METHOD &&
+              tx.method !== UNSHIELDED_METHOD,
           }
         })
     },
@@ -153,6 +168,24 @@ export const ActivityHistory = () => {
     ]
   }, [normalizedTransactions])
 
+  // Outgoing private transfers, newest first: one-click picks in the share drawer.
+  const recentPrivateTxs = useMemo(
+    () =>
+      normalizedTransactions
+        .filter((tx) => tx.isPrivateTransfer && !tx.incoming)
+        .map((tx) => ({
+          txHash: tx.txHash,
+          symbol: tx.symbol,
+          amount: tx.amount,
+          to: tx.to,
+          timeStamp: tx.timeStamp,
+        })),
+    [normalizedTransactions],
+  )
+
+  const openShare = (tab: ShareDrawerTab, txHash?: string) =>
+    setShareDrawer({ open: true, tab, txHash })
+
   const ActivityList = () => {
     return (
       <div>
@@ -170,7 +203,7 @@ export const ActivityHistory = () => {
 
   return (
     <div className="h-full">
-      <div className="flex py-2">
+      <div className="flex flex-wrap items-center gap-2 py-2">
         <Button
           variant="pill"
           text={
@@ -180,6 +213,12 @@ export const ActivityHistory = () => {
           }
           icon={isChainSelectorOpen ? "ArrowUp" : "ArrowDown"}
           onClick={() => setIsChainSelectorOpen(true)}
+        />
+        <Button
+          variant="pill"
+          icon="BsShieldCheck"
+          text={translations.bubble.share.openShare}
+          onClick={() => openShare("share")}
         />
       </div>
 
@@ -219,8 +258,28 @@ export const ActivityHistory = () => {
       </Drawer>
 
       <Drawer open={isOpen} onClose={() => setIsOpen(false)}>
-        {item && <SliderItem {...item} />}
+        {item && (
+          <SliderItem
+            {...item}
+            onShare={
+              item.isPrivateTransfer
+                ? () => {
+                    setIsOpen(false)
+                    openShare("share", item.txHash)
+                  }
+                : undefined
+            }
+          />
+        )}
       </Drawer>
+
+      <BubbleShareDrawer
+        isOpen={shareDrawer.open}
+        onClose={() => setShareDrawer((state) => ({ ...state, open: false }))}
+        initialTab={shareDrawer.tab}
+        initialTxHash={shareDrawer.txHash}
+        recentPrivateTxs={recentPrivateTxs}
+      />
     </div>
   )
 }

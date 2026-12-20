@@ -15,6 +15,12 @@ export const CONFIDENTIAL_TOKEN_ABI = parseAbi([
   "event UnwrapParked(address indexed receiver, bytes32 indexed unwrapRequestId, address indexed holder, uint256 amount)",
 ])
 
+/** Bubble's on-chain access list (GCACL): which accounts may have an encrypted handle re-encrypted to their key. */
+export const GCACL_ABI = parseAbi([
+  "function permit(uint256 handle, address account)",
+  "function isPermitted(uint256 handle, address account) view returns (bool)",
+])
+
 export const ERC20_ABI = parseAbi([
   "function balanceOf(address account) view returns (uint256)",
   "function allowance(address owner, address spender) view returns (uint256)",

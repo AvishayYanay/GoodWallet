@@ -21,6 +21,7 @@ export const FALLBACK_GAS = {
   confidentialTransfer: 1_500_000n,
   unwrap: 300_000n,
   claimUnwrapped: 250_000n,
+  permit: 150_000n,
 } as const
 
 /**
@@ -33,6 +34,7 @@ export const TYPICAL_GAS = {
   confidentialTransfer: 400_000n,
   unwrap: 250_000n,
   claimUnwrapped: 120_000n,
+  permit: 85_000n,
 } as const
 
 /** 20% headroom over estimates; confidential calls vary with MPC bookkeeping. */
