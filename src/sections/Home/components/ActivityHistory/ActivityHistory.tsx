@@ -15,6 +15,7 @@ import { LoadingSpinner } from "@/components/Snippet/LoadingSpinner"
 import { type Tx, TxDirection } from "@/hooks/useLedger/types"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
 import { useSessionContext } from "@/login"
+import { SHIELDED_METHOD, UNSHIELDED_METHOD } from "@/stores/localActivity"
 import { activityHistoryStore } from "@/stores/transactionHistoryStore"
 
 import { ActivityHistoryItem } from "./ActivityHistoryItem"
@@ -66,6 +67,16 @@ export const ActivityHistory = () => {
 
   const mapTxListToActivityHistoryItemList = useCallback(
     (txList: Tx[]): ActivityHistoryItem[] => {
+      const activityLabel = (tx: Tx) => {
+        if (tx.method === SHIELDED_METHOD) {
+          return translations.bubble.activityShielded
+        }
+        if (tx.method === UNSHIELDED_METHOD) {
+          return translations.bubble.activityUnshielded
+        }
+        if (tx.method !== undefined) return tx.method
+        return tx.txDirection === TxDirection.INCOMING ? "Received" : "Sent"
+      }
       return txList
         .map((tx) => {
           if (
@@ -98,9 +109,7 @@ export const ActivityHistory = () => {
             tokenAddress: tx.tokenAddress,
             direction: tx.txDirection,
             timeStamp: new Date(tx.timestamp * 1000),
-            label:
-              tx.method ??
-              (tx.txDirection === TxDirection.INCOMING ? "Received" : "Sent"),
+            label: activityLabel(tx),
             name: token?.name ?? "",
             from: tx.from,
             to: tx.to,
@@ -118,7 +127,7 @@ export const ActivityHistory = () => {
           }
         })
     },
-    [tokens, prices, selectedChainId],
+    [tokens, prices, selectedChainId, translations],
   )
 
   const normalizedTransactions = useMemo(() => {

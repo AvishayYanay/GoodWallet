@@ -218,6 +218,8 @@ const en: TypedTranslations = {
     manageTokenLabel: "Token to manage",
     manageHintLocked: "Unlock to see your private tokens",
     manageHintUnlocked: "Shield or unshield your tokens",
+    activityShielded: "Shielded",
+    activityUnshielded: "Unshielded",
     privateSend: {
       // Step 1: Send form
       publicLabel: "Public",

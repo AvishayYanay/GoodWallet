@@ -219,6 +219,8 @@ const da: TypedTranslations = {
     manageTokenLabel: "Token der skal administreres",
     manageHintLocked: "Lås op for at se dine private tokens",
     manageHintUnlocked: "Beskyt eller frigiv dine tokens",
+    activityShielded: "Beskyttet",
+    activityUnshielded: "Frigivet",
     privateSend: {
       // Trin 1: Send-formular
       publicLabel: "Offentlig",

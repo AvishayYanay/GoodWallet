@@ -8,6 +8,7 @@ import {
   formatMaxLabel,
   formatTokenAmount,
 } from "@/components/Utils/tokenFormat"
+import { TxDirection } from "@/hooks/useLedger/types"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
 import { type BubbleToken, getBubbleNetwork } from "@/lib/soda/config"
 import {
@@ -20,6 +21,8 @@ import {
   useSodaTokenBalance,
 } from "@/lib/soda/useSodaBalances"
 import { toFriendlyTxError } from "@/sections/Send/utils/privateSendUx"
+import { SHIELDED_METHOD, UNSHIELDED_METHOD } from "@/stores/localActivity"
+import { activityHistoryStore } from "@/stores/transactionHistoryStore"
 import { useTranslation } from "@/translations"
 
 import styles from "./Bubble.module.css"
@@ -120,6 +123,26 @@ export const BubbleShieldDrawer = ({
   const canSubmit =
     !!client && !busy && amountUnits !== undefined && !exceeds && !needsUnlock
 
+  /** Records a shield / unshield in Activity (persisted locally: indexers don't label these). */
+  const recordActivity = (hash: Hex, units: bigint, kind: ShieldMode) => {
+    if (!client) return
+    const account = client.account.toLowerCase()
+    const shielding = kind === "shield"
+    activityHistoryStore.addPropagatingTx({
+      hash,
+      chainId: token.chainId,
+      method: shielding ? SHIELDED_METHOD : UNSHIELDED_METHOD,
+      // Shield moves public G$ out of the wallet balance; unshield brings it back.
+      txDirection: shielding ? TxDirection.OUTGOING : TxDirection.INCOMING,
+      from: shielding ? account : token.confidential.toLowerCase(),
+      to: shielding ? token.confidential.toLowerCase() : account,
+      tokenAddress: token.underlying,
+      amount: formatUnits(units, token.underlyingDecimals),
+      timestamp: Date.now() / 1000,
+      isPrivate: true,
+    })
+  }
+
   const afterChange = () => {
     refreshSodaBalances()
     mutateBalancesForChain(token.chainId)
@@ -168,7 +191,8 @@ export const BubbleShieldDrawer = ({
     const formatted = formatTokenAmount(amount, displaySymbol)
     if (mode === "shield") {
       return run(t.shield, `${t.shield} ${formatted}`, async (toastId) => {
-        await client.shield(token, units, setStep)
+        const hash = await client.shield(token, units, setStep)
+        recordActivity(hash, units, "shield")
         if (toastId) {
           updateToast({
             id: toastId,
@@ -184,6 +208,16 @@ export const BubbleShieldDrawer = ({
 
     return run(t.unshield, `${t.unshield} ${formatted}`, async (toastId) => {
       const result = await client.unshield(token, units, setStep)
+      // `failed` paid nothing and left the private balance as it was; every other outcome moved the amount out.
+      if (result.status !== "failed") {
+        recordActivity(
+          result.hash,
+          result.paidAmount !== null && result.paidAmount > 0n
+            ? result.paidAmount
+            : units,
+          "unshield",
+        )
+      }
       const finish = (
         message: string,
         status: "success" | "pending" | "error",

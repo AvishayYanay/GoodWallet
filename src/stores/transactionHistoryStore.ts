@@ -6,6 +6,8 @@ import { getChainProvider } from "@/chain/provider/provider"
 import type { Tx } from "@/hooks/useLedger/types"
 import type { Addresses } from "@/login"
 
+import { loadLocalActivity, saveLocalActivity } from "./localActivity"
+
 const REFRESH_INTERVAL_MS = 1000 * 60 * 10 // 10 minutes
 const internalTxs = new Map<number, Tx[]>()
 let lastRefreshAllTimestamp = 0
@@ -25,15 +27,17 @@ const combineTxs = (a: Tx[], b: Tx[]) => {
   const filteredA = a.filter(
     (tx) => !b.some((bTx) => bTx.hash.toLowerCase() === tx.hash.toLowerCase()),
   )
-  // Indexers don't know a transfer was private; keep our local flag when they replace it.
-  const privateHashes = new Set(
-    a.filter((tx) => tx.isPrivate).map((tx) => tx.hash.toLowerCase()),
+  // Indexers don't know a transfer was private; keep our local flag (and label, e.g. "Shielded") when they
+  // replace it.
+  const privateByHash = new Map(
+    a.filter((tx) => tx.isPrivate).map((tx) => [tx.hash.toLowerCase(), tx]),
   )
-  const merged = b.map((tx) =>
-    privateHashes.has(tx.hash.toLowerCase()) && !tx.isPrivate
-      ? { ...tx, isPrivate: true }
-      : tx,
-  )
+  const merged = b.map((tx) => {
+    const local = privateByHash.get(tx.hash.toLowerCase())
+    return local && !tx.isPrivate
+      ? { ...tx, isPrivate: true, method: local.method ?? tx.method }
+      : tx
+  })
   const combined = filteredA.concat(merged)
   return combined.sort((tx1, tx2) => tx2.timestamp - tx1.timestamp)
 }
@@ -46,6 +50,9 @@ const addPropagatingTx = (tx: Tx) => {
     return
   }
   internalTxs.set(tx.chainId, combinedInternalTxsForChain)
+  // The indexer never returns these with their private context (encrypted amounts, shield operations): keep them
+  // across reloads and logins.
+  if (tx.isPrivate) saveLocalActivity(tx)
   const externalTxsForChain =
     activityHistoryStore.perChain.get(tx.chainId) || []
   const combinedTxsForChain = combineTxs(
@@ -104,7 +111,12 @@ const refreshHistorySingleChain = async (
     return
   }
 
-  const internalTxsForChain = internalTxs.get(chainId) || []
+  // Entries persisted by earlier sessions (private sends, shield / unshield) come back on reload. They are read per
+  // account on every refresh rather than cached in `internalTxs`, so switching accounts never mixes histories.
+  const internalTxsForChain = combineTxs(
+    internalTxs.get(chainId) || [],
+    loadLocalActivity(chainId, address),
+  )
 
   const combinedTxsForChain = combineTxs(
     internalTxsForChain,

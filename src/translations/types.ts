@@ -366,6 +366,10 @@ export type BubbleTranslations = {
   manageHintLocked: string
   /** Portfolio "Manage private balance" card, second line once unlocked. */
   manageHintUnlocked: string
+  /** Activity tab label of a Shield operation (public -> private balance). */
+  activityShielded: string
+  /** Activity tab label of an Unshield operation (private -> public balance). */
+  activityUnshielded: string
   privateSend: PrivateSendTranslations
 }
 
