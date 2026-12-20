@@ -5,9 +5,15 @@ import { useTranslation } from "translations"
 
 type RequireWhitelistProps = {
   onWhitelist: () => void
+  isLoading?: boolean
+  disabled?: boolean
 }
 
-export const RequireWhitelist = ({ onWhitelist }: RequireWhitelistProps) => {
+export const RequireWhitelist = ({
+  onWhitelist,
+  isLoading = false,
+  disabled = false,
+}: RequireWhitelistProps) => {
   const { translations } = useTranslation()
   const goodDollarTranslations = translations.gooddollar
 
@@ -22,6 +28,8 @@ export const RequireWhitelist = ({ onWhitelist }: RequireWhitelistProps) => {
         full
         text={goodDollarTranslations.verify}
         onClick={onWhitelist}
+        loading={isLoading}
+        disabled={disabled || isLoading}
       />
       <span>
         {goodDollarTranslations.privacyDisclaimer}

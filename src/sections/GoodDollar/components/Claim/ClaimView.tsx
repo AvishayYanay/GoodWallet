@@ -1,6 +1,6 @@
 "use client"
 
-import { useCallback, useEffect, useMemo } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { formatUnits, parseUnits } from "ethers"
 import useSWRImmutable from "swr/immutable"
 import { openDialog, useToast } from "ui"
@@ -126,6 +126,9 @@ function ClaimViewContent() {
   const evmAddress = signer?.EVM.address
 
   const { createToast, updateToast } = useToast()
+  const [isVerifying, setIsVerifying] = useState(false)
+  // Ref guard so rapid double taps can't start two signing flows before the state update renders
+  const isVerifyingRef = useRef(false)
   const {
     balances,
     tokens,
@@ -402,6 +405,49 @@ function ClaimViewContent() {
     }
   }, [evmAddress, invitedChainId, identities, captureEvent])
 
+  const onWhitelist = async () => {
+    if (isVerifyingRef.current) {
+      return
+    }
+    if (!signer?.EVM) {
+      console.error("GoodID verification: no signer available")
+      createToast({
+        message: "Could not start verification. Please try again.",
+        status: "error",
+        autoClose: true,
+      })
+      return
+    }
+
+    isVerifyingRef.current = true
+    setIsVerifying(true)
+    try {
+      // generateGoodIDLink only uses the name as the GoodID `firstName` query param,
+      // so local wallet sessions without a userName can safely use a fallback.
+      const firstName =
+        userName?.trim() || signer.EVM.address.slice(0, 6) || "GoodDollar User"
+      const link = await generateGoodIDLink(
+        signer.EVM,
+        firstName,
+        invitedChainId,
+      )
+      captureEvent({
+        type: AnalyticsEventTypes.GoodDollarWhiteListTriggered,
+      })
+      window.location.assign(link)
+    } catch (e) {
+      console.error("GoodID verification failed to start", e)
+      createToast({
+        message: "Could not start verification. Please try again.",
+        status: "error",
+        autoClose: true,
+      })
+    } finally {
+      isVerifyingRef.current = false
+      setIsVerifying(false)
+    }
+  }
+
   const goHome = useRouteTransition(`/${locale}`)
   const addPropagatingTx = useSnapshot(activityHistoryStore).addPropagatingTx
 
@@ -548,23 +594,10 @@ function ClaimViewContent() {
   if (!primaryWl.isLoading && !primaryWl.isError && !primaryWl.isWhitelisted) {
     return (
       <RequireWhitelist
-        onWhitelist={async () => {
-          if (!signer) {
-            throw new Error("No signer provided")
-          }
-          if (!userName) {
-            throw new Error("No userName provided")
-          }
-          const link = await generateGoodIDLink(
-            signer.EVM,
-            userName,
-            invitedChainId,
-          )
-          window.open(link, "_self")
-          captureEvent({
-            type: AnalyticsEventTypes.GoodDollarWhiteListTriggered,
-          })
+        onWhitelist={() => {
+          void onWhitelist()
         }}
+        isLoading={isVerifying}
       />
     )
   }
