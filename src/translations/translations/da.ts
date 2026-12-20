@@ -197,6 +197,8 @@ const da: TypedTranslations = {
     unshieldPending:
       "Frigivelse sendt. Bubble frigiver stadig dine tokens; din saldo opdateres snart.",
     insufficientBalance: "Beløbet overstiger din offentlige + private saldo",
+    exceedsPublicBalance: "Beløbet overstiger din offentlige saldo",
+    exceedsPrivateBalance: "Beløbet overstiger din private saldo",
     privateBalances: "Private saldi",
     poweredBy: "Bubble af Soda Labs",
     includesPrivate: (amount) => `inkl. ${amount} privat`,

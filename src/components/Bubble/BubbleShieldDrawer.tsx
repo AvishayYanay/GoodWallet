@@ -263,7 +263,10 @@ export const BubbleShieldDrawer = ({
           setAmount("")
           break
         case "failed":
-          finish(`${t.failure(t.unshield)}: ${t.insufficientBalance}`, "error")
+          finish(
+            `${t.failure(t.unshield)}: ${t.exceedsPrivateBalance}`,
+            "error",
+          )
           break
       }
     })
@@ -396,7 +399,9 @@ export const BubbleShieldDrawer = ({
 
             {exceeds && (
               <Text style="12-400" color="error">
-                {t.insufficientBalance}
+                {mode === "shield"
+                  ? t.exceedsPublicBalance
+                  : t.exceedsPrivateBalance}
               </Text>
             )}
 

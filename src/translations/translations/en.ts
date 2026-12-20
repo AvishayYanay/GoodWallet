@@ -196,6 +196,8 @@ const en: TypedTranslations = {
     unshieldPending:
       "Unshield submitted. Bubble is still releasing your tokens; your balance will update shortly.",
     insufficientBalance: "Amount exceeds your public + private balance",
+    exceedsPublicBalance: "Amount exceeds your public balance",
+    exceedsPrivateBalance: "Amount exceeds your private balance",
     privateBalances: "Private balances",
     poweredBy: "Bubble by Soda Labs",
     includesPrivate: (amount) => `incl. ${amount} private`,

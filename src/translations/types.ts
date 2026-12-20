@@ -346,6 +346,8 @@ export type BubbleTranslations = {
   failure: (action: string) => string
   unshieldPending: string
   insufficientBalance: string
+  exceedsPublicBalance: string
+  exceedsPrivateBalance: string
   privateBalances: string
   poweredBy: string
   /** Under a token's total balance: how much of it is private (e.g. "incl. 50 G$ private"). */
