@@ -37,6 +37,8 @@ export const BubbleShieldDrawer = ({
   token,
   symbol,
   initialMode = "shield",
+  tokenOptions,
+  onTokenChange,
 }: {
   open: boolean
   onClose: () => void
@@ -44,6 +46,9 @@ export const BubbleShieldDrawer = ({
   /** Display symbol of the wallet token (defaults to the underlying symbol). */
   symbol?: string
   initialMode?: ShieldMode
+  /** With more than one option (and `onTokenChange`), a token picker lets the user choose which balance to manage. */
+  tokenOptions?: readonly BubbleToken[]
+  onTokenChange?: (token: BubbleToken) => void
 }) => {
   const { translations } = useTranslation()
   const t = translations.bubble
@@ -73,6 +78,18 @@ export const BubbleShieldDrawer = ({
       setAmount("")
     }
   }, [open, initialMode])
+
+  // A different token means a different balance and decimals: never carry an amount across.
+  const [amountToken, setAmountToken] = useState(token.confidential)
+  if (amountToken !== token.confidential) {
+    setAmountToken(token.confidential)
+    setAmount("")
+  }
+
+  const pickerOptions =
+    onTokenChange && tokenOptions && tokenOptions.length > 1
+      ? tokenOptions
+      : undefined
 
   const available =
     mode === "shield"
@@ -246,6 +263,32 @@ export const BubbleShieldDrawer = ({
         <Text style="20-600" align="center">
           {title}
         </Text>
+
+        {pickerOptions && onTokenChange && (
+          <div
+            className={styles.tokenPicker}
+            role="radiogroup"
+            aria-label={t.manageTokenLabel}
+          >
+            {pickerOptions.map((option) => {
+              const selected = option.confidential === token.confidential
+              return (
+                <button
+                  key={option.confidential}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  className={`${styles.tokenChip} ${selected ? styles.tokenChipActive : ""}`}
+                  disabled={busy}
+                  translate="no"
+                  onClick={() => onTokenChange(option)}
+                >
+                  {option.underlyingSymbol}
+                </button>
+              )
+            })}
+          </div>
+        )}
 
         <div className={styles.tabs} role="tablist">
           {(["shield", "unshield"] as const).map((m) => (

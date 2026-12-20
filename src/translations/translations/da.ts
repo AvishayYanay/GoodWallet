@@ -200,7 +200,7 @@ const da: TypedTranslations = {
     insufficientBalance: "Beløbet overstiger din offentlige + private saldo",
     privateBalances: "Private saldi",
     poweredBy: "Bubble af Soda Labs",
-    privateSuffix: "privat",
+    includesPrivate: (amount) => `inkl. ${amount} privat`,
     shieldUnshield: "Beskyt / Frigiv",
     pendingClaims: (count) =>
       count === 1
@@ -215,6 +215,9 @@ const da: TypedTranslations = {
     privateOnlyNotice:
       "Din offentlige saldo er tom, så denne afsendelse bruger din private saldo.",
     stepsTitle: "Trin",
+    manageUnavailable:
+      "Din wallet er ikke klar endnu. Log ind igen for at administrere din private saldo.",
+    manageTokenLabel: "Token der skal administreres",
     privateSend: {
       // Trin 1: Send-formular
       publicLabel: "Offentlig",

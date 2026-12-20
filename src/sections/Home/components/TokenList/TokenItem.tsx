@@ -17,7 +17,7 @@ type TokenItemViewProps = {
   selectedCurrency: SelectedCurrency
   isSelected?: boolean
   onClick?: () => void
-  /** Rendered under the amount (e.g. the Bubble private balance). */
+  /** Rendered under the amount (e.g. how much of a Bubble token's total is private). */
   extra?: ReactNode
 }
 

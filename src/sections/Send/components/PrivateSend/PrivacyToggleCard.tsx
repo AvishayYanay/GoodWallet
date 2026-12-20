@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Icon, Text } from "ui"
 
 import bubbleStyles from "@/components/Bubble/Bubble.module.css"
-import { BubbleShieldDrawer } from "@/components/Bubble/BubbleShieldDrawer"
 import { BubbleUnlockError } from "@/components/Bubble/BubbleUnlockButton"
+import { ManagePrivateBalanceButton } from "@/components/Bubble/ManagePrivateBalanceButton"
 import { useBubbleUnlock } from "@/components/Bubble/useBubbleUnlock"
 import { useTranslation } from "@/translations"
 
@@ -15,8 +15,8 @@ import styles from "./PrivateSend.module.css"
 
 /**
  * "Send privately" toggle card with an (i) explainer and, below a hairline inside the same card, the "Manage private
- * balance" row that opens the manual Shield / Unshield drawer. Renders nothing unless the selected token is a Bubble
- * token.
+ * balance" row that opens the manual Shield / Unshield drawer. Before a token is selected, or for a token without a
+ * Bubble wrapper, the card holds only the "Manage private balance" row (drawer defaults to G$ on Celo).
  */
 export const PrivacyToggleCard = () => {
   const bubbleT = useTranslation().translations.bubble
@@ -27,7 +27,6 @@ export const PrivacyToggleCard = () => {
     usePrivateSendState()
   const { unlock, isUnlocking, error } = useBubbleUnlock(bubbleToken)
   const [showInfo, setShowInfo] = useState(false)
-  const [manageOpen, setManageOpen] = useState(false)
   const infoId = useId()
 
   // With no public balance but a private one, a public send cannot succeed: switch to private once per token
@@ -42,7 +41,16 @@ export const PrivacyToggleCard = () => {
     }
   }, [isSupported, tokenKey, publicUnits, privateUnits, isPrivate])
 
-  if (!isSupported || !bubbleToken) return null
+  // No token yet, or one without a Bubble wrapper: no toggle, but "Manage private balance" stays reachable (G$).
+  if (!isSupported || !bubbleToken) {
+    return (
+      <div className={styles.root}>
+        <div className={`${styles.toggleCard} ${styles.manageOnlyCard}`}>
+          <ManagePrivateBalanceButton />
+        </div>
+      </div>
+    )
+  }
 
   const onToggle = async () => {
     const next = !isPrivate
@@ -126,30 +134,11 @@ export const PrivacyToggleCard = () => {
         )}
 
         <hr className={styles.manageDivider} />
-        <button
-          type="button"
-          className={styles.manageButton}
-          disabled={!soda.client}
-          aria-haspopup="dialog"
-          onClick={() => setManageOpen(true)}
-        >
-          <span className={styles.manageGear}>
-            <Icon name="BsGearFill" size="small" />
-          </span>
-          <span className={styles.manageLabel}>{t.manage}</span>
-          <span className={styles.manageChevron} aria-hidden>
-            <Icon name="BsChevronRight" size="small" />
-          </span>
-        </button>
+        <ManagePrivateBalanceButton
+          token={bubbleToken}
+          symbol={selectedToken?.symbol}
+        />
       </div>
-
-      <BubbleShieldDrawer
-        open={manageOpen}
-        onClose={() => setManageOpen(false)}
-        token={bubbleToken}
-        symbol={selectedToken?.symbol}
-        initialMode="shield"
-      />
     </div>
   )
 }

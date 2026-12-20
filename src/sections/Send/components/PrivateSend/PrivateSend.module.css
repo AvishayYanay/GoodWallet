@@ -237,59 +237,12 @@
   background-color: rgba(255, 255, 255, 0.08);
 }
 
-.manageButton {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: calc(100% + 12px);
-  margin: -2px -6px -4px;
-  padding: 6px;
-  border-radius: 10px;
-  background: none;
-  border: 0;
-  color: var(--text-main);
-  font-size: 13px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-  -webkit-tap-highlight-color: transparent;
-  transition: background-color var(--token-duration-fast, 0.15s)
-      var(--token-ease, ease),
-    color var(--token-duration-fast, 0.15s) var(--token-ease, ease);
+/* Before a Bubble token is selected (or for other tokens) the card holds only the manage row. */
+.manageOnlyCard {
+  padding: 8px 14px;
 }
 
-.manageButton:hover:not(:disabled) {
-  background-color: rgba(34, 211, 238, 0.08);
-  color: var(--pv-cyan-soft);
-}
-
-.manageButton:active:not(:disabled) {
-  background-color: rgba(34, 211, 238, 0.14);
-}
-
-.manageButton:focus-visible {
-  outline: 2px solid var(--pv-cyan);
-  outline-offset: 2px;
-}
-
-.manageButton:disabled {
-  opacity: var(--token-disabled-opacity, 0.4);
-  cursor: default;
-}
-
-.manageGear {
-  display: inline-flex;
-  color: var(--pv-cyan-soft);
-}
-
-.manageLabel {
-  flex: 1;
-}
-
-.manageChevron {
-  display: inline-flex;
-  color: var(--text-secondary);
-}
+/* The row itself (.manageRow) lives in src/components/Bubble/Bubble.module.css, shared with the Home dashboard. */
 
 /* ── Low gas banner ─────────────────────────────────────────── */
 

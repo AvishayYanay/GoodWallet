@@ -199,7 +199,7 @@ const en: TypedTranslations = {
     insufficientBalance: "Amount exceeds your public + private balance",
     privateBalances: "Private balances",
     poweredBy: "Bubble by Soda Labs",
-    privateSuffix: "private",
+    includesPrivate: (amount) => `incl. ${amount} private`,
     shieldUnshield: "Shield / Unshield",
     pendingClaims: (count) =>
       count === 1
@@ -214,6 +214,9 @@ const en: TypedTranslations = {
     privateOnlyNotice:
       "Your public balance is empty, so this send uses your private balance.",
     stepsTitle: "Steps",
+    manageUnavailable:
+      "Your wallet is not ready yet. Log in again to manage your private balance.",
+    manageTokenLabel: "Token to manage",
     privateSend: {
       // Step 1: Send form
       publicLabel: "Public",

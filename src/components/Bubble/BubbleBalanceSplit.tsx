@@ -123,8 +123,9 @@ export const BubbleBalanceSplit = ({
 }
 
 /**
- * Home token-row add-on for Bubble tokens: "+ X private" (opens Shield / Unshield) when unlocked, otherwise a subtle
- * "Unlock private" action.
+ * Home token-row add-on for Bubble tokens, under the row's total (public + private) balance: "incl. X private"
+ * (opens Shield / Unshield) when there is a private balance, nothing when it is zero (the "Manage private balance"
+ * action above the list covers shielding), otherwise a subtle "Unlock private" action.
  */
 export const BubblePrivateBadge = ({
   token,
@@ -145,6 +146,9 @@ export const BubblePrivateBadge = ({
   if (!client) return null
 
   const privateBalance = balance?.privateBalance
+  // Nothing private to report; the drawer stays mounted while open (e.g. right after unshielding everything).
+  const hideBadge = isOnboarded && privateBalance === 0n
+  if (hideBadge && drawerMode === undefined) return null
 
   return (
     // Keep clicks inside the badge (and its drawer) from selecting the token row.
@@ -153,31 +157,33 @@ export const BubblePrivateBadge = ({
       onClick={(e) => e.stopPropagation()}
       translate="no"
     >
-      <span className={styles.badge}>
-        {isOnboarded ? (
-          <button
-            type="button"
-            className={styles.linkButton}
-            title={t.shieldUnshield}
-            onClick={() =>
-              setDrawerMode(privateBalance ? "unshield" : "shield")
-            }
-          >
-            <Icon name="BsShieldLock" />
-            {privateBalance == null
-              ? "…"
-              : privateBalance > 0n
-                ? `+ ${formatBalance(privateBalance, token, displaySymbol)} ${t.privateSuffix}`
-                : t.shield}
-          </button>
-        ) : (
-          <BubbleUnlockButton
-            label={t.unlockShort}
-            unlock={unlock}
-            isUnlocking={isUnlocking}
-          />
-        )}
-      </span>
+      {!hideBadge && (
+        <span className={styles.badge}>
+          {isOnboarded ? (
+            <button
+              type="button"
+              className={styles.linkButton}
+              title={t.shieldUnshield}
+              onClick={() =>
+                setDrawerMode(privateBalance ? "unshield" : "shield")
+              }
+            >
+              <Icon name="BsShieldLock" />
+              {privateBalance == null
+                ? "…"
+                : t.includesPrivate(
+                    formatBalance(privateBalance, token, displaySymbol),
+                  )}
+            </button>
+          ) : (
+            <BubbleUnlockButton
+              label={t.unlockShort}
+              unlock={unlock}
+              isUnlocking={isUnlocking}
+            />
+          )}
+        </span>
+      )}
       {!isOnboarded && <BubbleUnlockError error={error} />}
       <BubbleShieldDrawer
         open={drawerMode !== undefined}

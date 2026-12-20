@@ -1,5 +1,6 @@
 "use client"
 
+import { ManagePrivateBalanceButton } from "@/components/Bubble/ManagePrivateBalanceButton"
 import { CryptoOnRampGuide } from "@/components/CryptoOnRampGuide/CryptoOnRampGuide"
 import { Tab, Tabs } from "@/components/Snippet/Tabs/Tabs"
 import { useTokenBalances } from "@/hooks/useTokenBalances"
@@ -19,6 +20,10 @@ export default function TabSection() {
     <div className="flex-1 px-6">
       <Tabs>
         <Tab tabPage="home" tabId="crypto">
+          {/* Above the list and the empty-portfolio guide alike, locked or not: the drawer unlocks on demand. */}
+          <div className="mb-3">
+            <ManagePrivateBalanceButton variant="card" />
+          </div>
           {!balances?.byUsdValue.length && !hasPrivateBalance ? (
             <CryptoOnRampGuide />
           ) : (

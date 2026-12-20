@@ -350,7 +350,8 @@ export type BubbleTranslations = {
   insufficientBalance: string
   privateBalances: string
   poweredBy: string
-  privateSuffix: string
+  /** Under a token's total balance: how much of it is private (e.g. "incl. 50 G$ private"). */
+  includesPrivate: (amount: string) => string
   shieldUnshield: string
   pendingClaims: (count: number) => string
   claim: string
@@ -359,6 +360,10 @@ export type BubbleTranslations = {
   unshieldParked: string
   privateOnlyNotice: string
   stepsTitle: string
+  /** Under "Manage private balance" while the wallet signer is not ready (button disabled). */
+  manageUnavailable: string
+  /** Accessible label of the token picker in the Shield / Unshield drawer. */
+  manageTokenLabel: string
   privateSend: PrivateSendTranslations
 }
 
