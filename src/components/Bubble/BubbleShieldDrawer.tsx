@@ -20,6 +20,8 @@ import { toFriendlyTxError } from "@/sections/Send/utils/privateSendUx"
 import { useTranslation } from "@/translations"
 
 import styles from "./Bubble.module.css"
+import { BubbleUnlockError } from "./BubbleUnlockButton"
+import { useBubbleUnlock } from "./useBubbleUnlock"
 
 export type ShieldMode = "shield" | "unshield"
 
@@ -49,10 +51,11 @@ export const BubbleShieldDrawer = ({
   const nativeSymbol = getBubbleNetwork(token.chainId)?.nativeSymbol ?? ""
   const displaySymbol = symbol ?? token.underlyingSymbol
   const { mutateBalancesForChain } = useTokenBalances()
-  const { client, balance, isOnboarded, unlock } = useSodaTokenBalance({
+  const { client, balance, isOnboarded } = useSodaTokenBalance({
     chainId: token.chainId,
     address: token.underlying,
   })
+  const { unlock, isUnlocking, error: unlockError } = useBubbleUnlock(token)
   const pending = usePendingUnwraps(
     token.chainId,
     client?.account,
@@ -138,11 +141,6 @@ export const BubbleShieldDrawer = ({
       afterChange()
     }
   }
-
-  const onUnlock = () =>
-    run(t.unlock, undefined, async () => {
-      await unlock()
-    })
 
   const onSubmit = () => {
     if (!client || amountUnits === undefined) return
@@ -273,14 +271,18 @@ export const BubbleShieldDrawer = ({
         </Text>
 
         {needsUnlock ? (
-          <Button
-            variant="solid"
-            full
-            icon="BsUnlockFill"
-            text={t.unlock}
-            loading={busy}
-            onClick={onUnlock}
-          />
+          <>
+            <Button
+              variant="solid"
+              full
+              icon="BsUnlockFill"
+              text={isUnlocking ? t.unlocking : t.unlock}
+              loading={isUnlocking}
+              disabled={busy || !client}
+              onClick={() => void unlock()}
+            />
+            <BubbleUnlockError error={unlockError} />
+          </>
         ) : (
           <>
             <div className={styles.amountField}>

@@ -13,6 +13,7 @@ import {
   getBubbleNetwork,
 } from "./config"
 import { getBubbleKeysVersion, subscribeBubbleKeys } from "./keyStore"
+import { unlockBubbleClient } from "./unlock"
 
 export type SodaTokenBalance = {
   token: BubbleToken
@@ -27,6 +28,22 @@ const SWR_KEY = "sodaBalances"
 /** Re-renders when a Bubble key is stored or forgotten (onboarding, logout). */
 export const useBubbleKeysVersion = () =>
   useSyncExternalStore(subscribeBubbleKeys, getBubbleKeysVersion, () => 0)
+
+const notOnboarded = () => false
+
+/**
+ * Whether `client`'s account has its Bubble key, read live from the key store.
+ *
+ * It must be a store subscription, not `client.isOnboarded()` in the render body: the React Compiler
+ * (`reactCompiler: true`) memoizes that call on `client` alone, and the client is cached per signer, so the value
+ * never changed after the key was stored and "Unlock private" stayed on screen after a successful unlock.
+ */
+export const useIsBubbleOnboarded = (client: SodaClient | undefined) =>
+  useSyncExternalStore(
+    subscribeBubbleKeys,
+    client ? () => client.isOnboarded() : notOnboarded,
+    notOnboarded,
+  )
 
 /** The Bubble client for the active GoodWallet EVM signer (undefined when logged out). */
 export const useSodaClient = (
@@ -59,7 +76,7 @@ export const useSodaBalances = (
 ) => {
   const client = useSodaClient(chainId)
   const keysVersion = useBubbleKeysVersion()
-  const isOnboarded = client?.isOnboarded() ?? false
+  const isOnboarded = useIsBubbleOnboarded(client)
 
   const { data, error, isLoading, isValidating, mutate } = useSWR(
     client && enabled
@@ -101,11 +118,12 @@ export const useSodaBalances = (
     },
   )
 
+  /** Bubble onboarding through the shared path; rejects on any failure (see `unlockBubbleClient`). */
   const unlock = useCallback(async () => {
-    if (!client) throw new Error("Log in first.")
-    await client.ensureOnboarded()
-    await mutate()
-  }, [client, mutate])
+    await unlockBubbleClient(client)
+    // The key store change re-keys every balance query; refresh the rest without blocking the caller.
+    void refreshSodaBalances()
+  }, [client])
 
   return {
     client,

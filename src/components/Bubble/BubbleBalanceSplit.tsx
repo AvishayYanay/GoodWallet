@@ -1,50 +1,19 @@
 "use client"
 
-import { useCallback, useState } from "react"
-import { Button, createToast, Icon, Text } from "ui"
+import { useState } from "react"
+import { Button, Icon, Text } from "ui"
 import { formatUnits } from "viem"
 
 import { formatTokenAmount } from "@/components/Utils/tokenFormat"
-import { type BubbleToken, getBubbleNetwork } from "@/lib/soda/config"
+import type { BubbleToken } from "@/lib/soda/config"
 import { usePendingUnwraps } from "@/lib/soda/pendingUnwraps"
 import { useSodaTokenBalance } from "@/lib/soda/useSodaBalances"
-import { toFriendlyTxError } from "@/sections/Send/utils/privateSendUx"
 import { useTranslation } from "@/translations"
 
 import styles from "./Bubble.module.css"
 import { BubbleShieldDrawer, type ShieldMode } from "./BubbleShieldDrawer"
-
-/** `unlock()` (Bubble onboarding: one signature) with a busy flag and a failure toast. */
-export const useBubbleUnlock = (token: BubbleToken | undefined) => {
-  const { translations } = useTranslation()
-  const t = translations.bubble
-  const txErrors = translations.send.txErrors
-  const { unlock } = useSodaTokenBalance(
-    token ? { chainId: token.chainId, address: token.underlying } : undefined,
-  )
-  const [isUnlocking, setIsUnlocking] = useState(false)
-  const run = useCallback(async () => {
-    setIsUnlocking(true)
-    try {
-      await unlock()
-      return true
-    } catch (e) {
-      console.error("Bubble: unlock failed", e)
-      const nativeSymbol = token
-        ? (getBubbleNetwork(token.chainId)?.nativeSymbol ?? "")
-        : ""
-      createToast({
-        message: `${t.unlockFailed}: ${toFriendlyTxError(e, txErrors, nativeSymbol).message}`,
-        status: "error",
-        autoClose: true,
-      })
-      return false
-    } finally {
-      setIsUnlocking(false)
-    }
-  }, [unlock, t, txErrors, token])
-  return { unlock: run, isUnlocking }
-}
+import { BubbleUnlockButton, BubbleUnlockError } from "./BubbleUnlockButton"
+import { useBubbleUnlock } from "./useBubbleUnlock"
 
 const formatBalance = (value: bigint, token: BubbleToken, symbol: string) =>
   formatTokenAmount(formatUnits(value, token.underlyingDecimals), symbol)
@@ -65,7 +34,7 @@ export const BubbleBalanceSplit = ({
     chainId: token.chainId,
     address: token.underlying,
   })
-  const { unlock, isUnlocking } = useBubbleUnlock(token)
+  const { unlock, isUnlocking, error } = useBubbleUnlock(token)
   const pending = usePendingUnwraps(
     token.chainId,
     client?.account,
@@ -108,15 +77,15 @@ export const BubbleBalanceSplit = ({
                 : "…"}
             </Text>
           ) : (
-            <button
-              type="button"
-              className={styles.linkButton}
-              disabled={isUnlocking || !client}
-              onClick={unlock}
-            >
-              <Icon name="BsUnlockFill" />
-              {isUnlocking ? "…" : t.unlockShort}
-            </button>
+            <>
+              <BubbleUnlockButton
+                label={t.unlockShort}
+                unlock={unlock}
+                isUnlocking={isUnlocking}
+                disabled={!client}
+              />
+              <BubbleUnlockError error={error} />
+            </>
           )}
         </div>
       </div>
@@ -170,7 +139,7 @@ export const BubblePrivateBadge = ({
     chainId: token.chainId,
     address: token.underlying,
   })
-  const { unlock, isUnlocking } = useBubbleUnlock(token)
+  const { unlock, isUnlocking, error } = useBubbleUnlock(token)
   const [drawerMode, setDrawerMode] = useState<ShieldMode>()
 
   if (!client) return null
@@ -178,37 +147,38 @@ export const BubblePrivateBadge = ({
   const privateBalance = balance?.privateBalance
 
   return (
-    // Keep clicks inside the badge from selecting the token row.
+    // Keep clicks inside the badge (and its drawer) from selecting the token row.
     <span
-      className={styles.badge}
+      className={styles.badgeStack}
       onClick={(e) => e.stopPropagation()}
       translate="no"
     >
-      {isOnboarded ? (
-        <button
-          type="button"
-          className={styles.linkButton}
-          title={t.shieldUnshield}
-          onClick={() => setDrawerMode(privateBalance ? "unshield" : "shield")}
-        >
-          <Icon name="BsShieldLock" />
-          {privateBalance == null
-            ? "…"
-            : privateBalance > 0n
-              ? `+ ${formatBalance(privateBalance, token, displaySymbol)} ${t.privateSuffix}`
-              : t.shield}
-        </button>
-      ) : (
-        <button
-          type="button"
-          className={styles.linkButton}
-          disabled={isUnlocking}
-          onClick={unlock}
-        >
-          <Icon name="BsLockFill" />
-          {isUnlocking ? "…" : t.unlockShort}
-        </button>
-      )}
+      <span className={styles.badge}>
+        {isOnboarded ? (
+          <button
+            type="button"
+            className={styles.linkButton}
+            title={t.shieldUnshield}
+            onClick={() =>
+              setDrawerMode(privateBalance ? "unshield" : "shield")
+            }
+          >
+            <Icon name="BsShieldLock" />
+            {privateBalance == null
+              ? "…"
+              : privateBalance > 0n
+                ? `+ ${formatBalance(privateBalance, token, displaySymbol)} ${t.privateSuffix}`
+                : t.shield}
+          </button>
+        ) : (
+          <BubbleUnlockButton
+            label={t.unlockShort}
+            unlock={unlock}
+            isUnlocking={isUnlocking}
+          />
+        )}
+      </span>
+      {!isOnboarded && <BubbleUnlockError error={error} />}
       <BubbleShieldDrawer
         open={drawerMode !== undefined}
         onClose={() => setDrawerMode(undefined)}

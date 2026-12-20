@@ -323,6 +323,18 @@ export type BubbleTranslations = {
   unlock: string
   unlockShort: string
   unlockFailed: string
+  /** Label while Bubble onboarding (signature + key) runs. */
+  unlocking: string
+  /** Why unlocking failed, one sentence per `UnlockErrorKind` (src/lib/soda/unlock.ts). */
+  unlockErrors: {
+    signerUnavailable: string
+    rejected: string
+    network: string
+    proxy: string
+    timeout: string
+    notOnboarded: string
+    unknown: string
+  }
   shield: string
   unshield: string
   shieldTitle: (symbol: string) => string

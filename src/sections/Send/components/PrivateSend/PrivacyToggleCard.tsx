@@ -4,8 +4,9 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Icon, Text } from "ui"
 
 import bubbleStyles from "@/components/Bubble/Bubble.module.css"
-import { useBubbleUnlock } from "@/components/Bubble/BubbleBalanceSplit"
 import { BubbleShieldDrawer } from "@/components/Bubble/BubbleShieldDrawer"
+import { BubbleUnlockError } from "@/components/Bubble/BubbleUnlockButton"
+import { useBubbleUnlock } from "@/components/Bubble/useBubbleUnlock"
 import { useTranslation } from "@/translations"
 
 import { setIsPrivate, useFormSnapshot } from "../../hooks/form"
@@ -18,12 +19,13 @@ import styles from "./PrivateSend.module.css"
  * token.
  */
 export const PrivacyToggleCard = () => {
-  const t = useTranslation().translations.bubble.privateSend
+  const bubbleT = useTranslation().translations.bubble
+  const t = bubbleT.privateSend
   const { isPrivate, tokenId } = useFormSnapshot()
   const { selectedToken } = useSelectedTokens()
   const { isSupported, bubbleToken, soda, publicUnits, privateUnits } =
     usePrivateSendState()
-  const { unlock, isUnlocking } = useBubbleUnlock(bubbleToken)
+  const { unlock, isUnlocking, error } = useBubbleUnlock(bubbleToken)
   const [showInfo, setShowInfo] = useState(false)
   const [manageOpen, setManageOpen] = useState(false)
   const infoId = useId()
@@ -101,6 +103,16 @@ export const PrivacyToggleCard = () => {
             onClick={onToggle}
           />
         </div>
+
+        {isUnlocking && (
+          <span className={bubbleStyles.linkButton} role="status" aria-busy>
+            <Icon name="BsArrowRepeat" size="small" spin />
+            {bubbleT.unlocking}
+          </span>
+        )}
+        {isPrivate && !soda.isOnboarded && !isUnlocking && (
+          <BubbleUnlockError error={error} />
+        )}
 
         {showInfo && (
           <div id={infoId} className={styles.infoPanel}>

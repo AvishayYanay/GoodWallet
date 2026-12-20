@@ -171,6 +171,17 @@ const da: TypedTranslations = {
     unlock: "Lås privat saldo op",
     unlockShort: "Lås privat op",
     unlockFailed: "Kunne ikke låse din private saldo op",
+    unlocking: "Låser op…",
+    unlockErrors: {
+      signerUnavailable:
+        "Din wallet er ikke klar til at signere. Log ind igen og prøv igen.",
+      rejected: "Signaturen blev annulleret.",
+      network: "Bubble svarer ikke. Tjek din forbindelse og prøv igen.",
+      proxy: "Bubble kunne ikke oprette din private nøgle. Prøv igen.",
+      timeout: "Bubble var for længe om at svare. Prøv igen.",
+      notOnboarded: "Bubble returnerede ikke din private nøgle. Prøv igen.",
+      unknown: "Noget gik galt. Prøv igen.",
+    },
     shield: "Beskyt",
     unshield: "Frigiv",
     shieldTitle: (symbol) => `Beskyt ${symbol}`,

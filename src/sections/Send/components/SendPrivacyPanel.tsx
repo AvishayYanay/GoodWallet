@@ -4,10 +4,12 @@ import { useEffect, useRef } from "react"
 import { Icon, Text } from "ui"
 
 import bubbleStyles from "@/components/Bubble/Bubble.module.css"
+import { BubbleBalanceSplit } from "@/components/Bubble/BubbleBalanceSplit"
 import {
-  BubbleBalanceSplit,
-  useBubbleUnlock,
-} from "@/components/Bubble/BubbleBalanceSplit"
+  BubbleUnlockButton,
+  BubbleUnlockError,
+} from "@/components/Bubble/BubbleUnlockButton"
+import { useBubbleUnlock } from "@/components/Bubble/useBubbleUnlock"
 import { useTranslation } from "@/translations"
 
 import { setIsPrivate, useFormSnapshot } from "../hooks/form"
@@ -23,7 +25,7 @@ export const SendPrivacyPanel = () => {
   const { selectedToken } = useSelectedTokens()
   const { isSupported, bubbleToken, soda, publicUnits, privateUnits } =
     usePrivateSendState()
-  const { unlock, isUnlocking } = useBubbleUnlock(bubbleToken)
+  const { unlock, isUnlocking, error } = useBubbleUnlock(bubbleToken)
 
   // With no public balance but a private one, a public send cannot succeed: switch to private once per token
   // (the user can still turn it off).
@@ -79,15 +81,15 @@ export const SendPrivacyPanel = () => {
       </div>
 
       {isPrivate && !soda.isOnboarded && (
-        <button
-          type="button"
-          className={bubbleStyles.linkButton}
-          disabled={isUnlocking}
-          onClick={unlock}
-        >
-          <Icon name="BsUnlockFill" />
-          {isUnlocking ? "…" : t.unlock}
-        </button>
+        <>
+          <BubbleUnlockButton
+            label={t.unlock}
+            unlock={unlock}
+            isUnlocking={isUnlocking}
+            disabled={!soda.client}
+          />
+          <BubbleUnlockError error={error} />
+        </>
       )}
 
       {privateOnly && (

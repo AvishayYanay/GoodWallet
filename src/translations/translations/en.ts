@@ -170,6 +170,17 @@ const en: TypedTranslations = {
     unlock: "Unlock private balance",
     unlockShort: "Unlock private",
     unlockFailed: "Could not unlock your private balance",
+    unlocking: "Unlocking…",
+    unlockErrors: {
+      signerUnavailable:
+        "Your wallet is not ready to sign. Log in again and try again.",
+      rejected: "The signature was cancelled.",
+      network: "Bubble is not responding. Check your connection and try again.",
+      proxy: "Bubble could not create your private key. Please try again.",
+      timeout: "Bubble took too long to answer. Please try again.",
+      notOnboarded: "Bubble did not return your private key. Please try again.",
+      unknown: "Something went wrong. Please try again.",
+    },
     shield: "Shield",
     unshield: "Unshield",
     shieldTitle: (symbol) => `Shield ${symbol}`,

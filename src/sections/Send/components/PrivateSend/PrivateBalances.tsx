@@ -3,7 +3,11 @@
 import { Icon, type IconName } from "ui"
 import { formatUnits } from "viem"
 
-import { useBubbleUnlock } from "@/components/Bubble/BubbleBalanceSplit"
+import {
+  BubbleUnlockButton,
+  BubbleUnlockError,
+} from "@/components/Bubble/BubbleUnlockButton"
+import { useBubbleUnlock } from "@/components/Bubble/useBubbleUnlock"
 import { formatTokenAmount } from "@/components/Utils/tokenFormat"
 import { useTranslation } from "@/translations"
 
@@ -40,7 +44,7 @@ export const PrivateBalances = () => {
   const { selectedToken } = useSelectedTokens()
   const { isSupported, bubbleToken, soda, publicUnits, privateUnits } =
     usePrivateSendState()
-  const { unlock, isUnlocking } = useBubbleUnlock(bubbleToken)
+  const { unlock, isUnlocking, error } = useBubbleUnlock(bubbleToken)
   const amountUnits = useAmountUnits()
 
   if (!isSupported || !bubbleToken || !selectedToken) return null
@@ -95,22 +99,20 @@ export const PrivateBalances = () => {
               {privateUnits !== null ? format(privateUnits) : "…"}
             </span>
           ) : (
-            <button
-              type="button"
+            <BubbleUnlockButton
+              label={t.unlock}
+              unlock={unlock}
+              isUnlocking={isUnlocking}
+              disabled={!soda.client}
               className={styles.unlockLink}
-              disabled={isUnlocking || !soda.client}
-              onClick={(e) => {
-                // The amount card focuses its input on click.
-                e.stopPropagation()
-                unlock()
-              }}
-            >
-              <Icon name="BsUnlockFill" size="small" />
-              {isUnlocking ? "…" : t.unlock}
-            </button>
+              iconSize="small"
+              // The amount card focuses its input on click.
+              stopPropagation
+            />
           )}
         </span>
       </p>
+      {!soda.isOnboarded && <BubbleUnlockError error={error} />}
 
       {isPrivate && readiness && (
         <p
